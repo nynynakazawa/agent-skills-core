@@ -281,6 +281,57 @@ class InstallTest(unittest.TestCase):
         self.assertFalse((self.home / ".agents").exists())
         self.assertTrue((self.home / ".claude/skills").is_dir())
 
+    def test_restore_refuses_when_folder_points_elsewhere(self):
+        for n in ("a", "b"):
+            (self.home / n / "skills").mkdir(parents=True)
+        shutil.rmtree(self.home / ".claude")
+        (self.home / ".claude").mkdir()
+        (self.home / ".claude/skills").symlink_to(self.home / "a/skills")
+        self.run_cli("apply", "--skill", "humanizer")
+        (self.home / ".claude/skills").unlink()
+        (self.home / ".claude/skills").symlink_to(self.home / "b/skills")
+        other = self.put("b/skills/humanizer", "無関係な物")
+        out = self.run_cli("restore", self.backup_id(), code=3)
+        self.assertIn("別の場所", out)
+        self.assertEqual((other / "SKILL.md").read_text(), "無関係な物")
+
+    def test_first_journal_format_survives_interrupted_restore(self):
+        m = self.load()
+        backup = self.home / ".local/state/writing-design-skills/backups/20260101-000000-000000"
+        (backup / "items/0-a").mkdir(parents=True)
+        (backup / "items/0-a/SKILL.md").write_text("元の物")
+        (backup / "journal.json").write_text(json.dumps([dict(path=str(self.home / ".claude/skills/a"), saved="items/0-a", op="retire")]))
+        real = m.move
+
+        def stop(*args):
+            real(*args)
+            raise KeyboardInterrupt
+
+        with mock.patch.object(m, "move", stop), self.assertRaises(KeyboardInterrupt):
+            self.inside(m, "restore", backup.name)
+        self.assertEqual(self.inside(m, "restore", backup.name)[0], 0)
+        self.assertEqual((self.home / ".claude/skills/a/SKILL.md").read_text(), "元の物")
+
+    def test_lost_item_is_not_hidden_by_a_new_file(self):
+        m = self.load()
+        self.put(".claude/skills/stop-slop")
+        self.make_known(m, ".claude/skills/stop-slop")
+        real, calls = os.replace, []
+
+        def second_fails(src, dst):
+            calls.append(1)
+            if len(calls) > 1:
+                raise OSError(errno.ENOSPC, "No space left on device")
+            real(src, dst)
+
+        with mock.patch.object(m.os, "replace", second_fails):
+            self.assertEqual(self.inside(m, "apply", "--skill", "stop-slop")[0], 2)
+        backup = self.home / ".local/state/writing-design-skills/backups" / self.backup_id()
+        self.assertEqual(json.loads((backup / "journal.json").read_text())["entries"][0]["state"], "planned")
+        shutil.rmtree(next((backup / "items").iterdir()))
+        self.put(".claude/skills/stop-slop", "あとから作った別の物")
+        self.assertEqual(self.inside(m, "restore", backup.name)[0], 3)
+
     # ------------------------------------------------ 要確認の物を広げない
 
     def test_conflicting_source_is_not_published(self):
@@ -336,6 +387,19 @@ class InstallTest(unittest.TestCase):
         (self.home / ".agents/skills/humanizer").rename(self.home / "moved")
         self.assertIn("無い", self.run_cli("status", "--target", "codex", "--skill", "humanizer", code=1))
 
+    def test_target_that_links_to_another_target(self):
+        shutil.rmtree(self.home / ".codex/skills")
+        (self.home / ".codex/skills").symlink_to(self.home / ".agents/skills")
+        self.run_cli("apply", "--skill", "humanizer", "--target", "codex")
+        self.assertTrue((self.home / ".codex/skills/humanizer/SKILL.md").is_file())
+
+    def test_without(self):
+        self.run_cli("apply")
+        self.run_cli("apply", "--without", "impeccable")
+        for d in (".agents", ".claude", ".codex"):
+            self.assertEqual({p.name for p in (self.home / d / "skills").iterdir()}, DEFAULT - {"impeccable"})
+        self.run_cli("status", "--without", "impeccable")
+
     # ------------------------------------------------ 丸ごとの保存
 
     def test_backup_keeps_links_and_covers_every_target(self):
@@ -389,6 +453,19 @@ class InstallTest(unittest.TestCase):
         (saved / "LISTING.json").write_text(json.dumps(listing))
         self.run_cli("apply", "--backup", str(saved), code=2)
         self.assertFalse((self.home / ".codex/skills/humanizer").exists())
+
+    def test_truncated_backup_is_rejected(self):
+        self.put(".codex/skills/mine")
+        self.run_cli("backup", str(self.home / "saved"))
+        archive = self.home / "saved/skills.tar.gz"
+        archive.write_bytes(archive.read_bytes()[:-8])
+        self.run_cli("compare", str(self.home / "saved"), code=2)
+
+    def test_backup_leaves_other_folders_alone(self):
+        self.put("saved.partial", "無関係な物")
+        self.run_cli("backup", str(self.home / "saved"))
+        self.assertTrue((self.home / "saved.partial/SKILL.md").is_file())
+        self.assertEqual(len(list(self.home.glob("saved*"))), 2)
 
 
 if __name__ == "__main__":

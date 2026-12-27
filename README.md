@@ -59,6 +59,8 @@ python3 install.py fetch --with design-taste-frontend
 python3 install.py apply --with design-taste-frontend
 ```
 
+入れたくない物は `--without impeccable` のように書く。入っていれば退避して外す。これも全コマンドに付ける。
+
 ## 入れ方
 
 実体は `~/.agents/skills` に1つだけコピーし、Claude CodeとCodexの置き場にはそこへのシンボリックリンクを置く。
@@ -86,7 +88,7 @@ ClaudeとCodexの構成ごとに、起動時の一覧に各skillが1回ずつ出
 
 ## impeccableの通信
 
-`impeccable` は、最初に使ったときに本体のプログラムをGitHubから取る。環境変数では止まらない。先に置いて避ける方法は [docs/impeccable-network.md](docs/impeccable-network.md) にある。
+`impeccable` は、最初に使ったときに本体のプログラムをGitHubから取る。環境変数では止まらない。先に置いて避ける方法と、使わない場合の指定は [docs/impeccable-network.md](docs/impeccable-network.md) にある。
 
 ## 大元の版を上げる
 

@@ -11,16 +11,22 @@ if [ -e "$refused" ]; then
 fi
 case "$url" in http://*|https://*) ;; *) echo "NG httpかhttpsのURLではない: $url"; exit 1;; esac
 mkdir -p reference "$(dirname "$dest")" || exit 1
-part="$dest.part"
-status=$(curl -sL --compressed --max-time 30 -A "${UA:-Mozilla/5.0}" -w '%{http_code}' -o "$part" -- "$url"); result=$?
+part=$(mktemp "$(dirname "$dest")/.fetch.XXXXXX") || exit 1
+trap 'rm -f "$part"' EXIT
+trap 'exit 130' INT TERM HUP
+# -q: 利用者の.curlrcを読まない（再試行の設定などを避ける）。-g: URLの [1-3] や {a,b} を展開させず、1回だけ送る
+status=$(curl -q -g -sL --compressed --max-time 30 -A "${UA:-Mozilla/5.0}" -w '%{http_code}' -o "$part" -- "$url"); result=$?
+case "$status" in
+  [0-9][0-9][0-9]) ;;
+  *) echo "NG ステータスを読めない（$status） $url"; exit 1;;
+esac
 case "$status" in
   401|403|407|429|451|5??)
-    rm -f "$part"
     echo "$status $url" > "$refused"
     echo "中止 $status $url  相手が断っているか、応答できない状態。残りは取らない" >&2; exit 3;;
 esac
-if [ "$result" -ne 0 ]; then rm -f "$part"; echo "NG 通信の失敗（curl $result、$status） $url"; exit 1; fi
+if [ "$result" -ne 0 ]; then echo "NG 通信の失敗（curl $result、$status） $url"; exit 1; fi
 case "$status" in
-  2??) [ -e "$part" ] || : > "$part"; mv -f "$part" "$dest" && echo "ok $status $url";;
-  *) rm -f "$part"; echo "NG $status $url"; exit 1;;
+  2??) chmod 644 "$part" && mv -f "$part" "$dest" && echo "ok $status $url";;
+  *) echo "NG $status $url"; exit 1;;
 esac

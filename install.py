@@ -12,7 +12,7 @@
   python3 install.py restore <退避ID>      そのapplyの前に戻す
   python3 install.py build <出力先>        submodule無しで使える配布用フォルダを作る
 
-共通の絞り込み: --category writing/japanese  --skill NAME  --target ID  --with NAME
+共通の絞り込み: --category writing/japanese  --skill NAME  --target ID  --with NAME  --without NAME
 標準ライブラリだけで動く（Python 3.8以上）。
 
 終了コード: 0=済んだ、1=差分や問題がある、2=エラーで止まった、3=一部だけ済み、触っていない物が残っている
@@ -22,6 +22,7 @@ import datetime
 import difflib
 import errno
 import glob
+import gzip
 import hashlib
 import json
 import os
@@ -31,6 +32,8 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
+import zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -159,19 +162,22 @@ def in_category(category, wanted):
 
 def select(manifest, args):
     names = {s["name"] for s in manifest["skills"]} | {r["name"] for r in manifest["retired"]}
-    for n in args.skill + args.with_:
+    for n in args.skill + args.with_ + args.without:
         if n not in names:
             raise Fail(f"manifestに無いskill: {n}")
     for c in args.category:
         if c.rstrip("/") not in manifest["categories"]:
             raise Fail(f"manifestに無いカテゴリ: {c}")
     chosen = [s for s in manifest["skills"]
-              if (s["status"] == "default" or s["name"] in args.with_)
+              if (s["status"] == "default" or s["name"] in args.with_) and s["name"] not in args.without
               and (not args.category or in_category(s["category"], args.category))
               and (not args.skill or s["name"] in args.skill)]
     retired = [r for r in manifest["retired"]
                if not (r.get("unless_with") and r["name"] in args.with_)
                and not args.category and (not args.skill or r["name"] in args.skill)]
+    listed = {r["name"] for r in retired}
+    retired += [dict(name=n, replaced_by="なし", reason="--without で、使わないと指定した")
+                for n in args.without if n not in listed and not args.category and (not args.skill or n in args.skill)]
     return chosen, retired
 
 
@@ -201,7 +207,10 @@ def targets(manifest, args):
             seen[real] = p
             out.append(dict(t, path=path, alias_of=None))
     if args.target:
-        out = [t for t in out if t["id"] in args.target]
+        # 選ばれた導入先が別の導入先へのリンクなら、リンク先のほうも対象に入れる
+        wanted = {str(t["path"]) for t in out if t["id"] in args.target}
+        wanted |= {t["alias_of"] for t in out if str(t["path"]) in wanted and t["alias_of"]}
+        out = [t for t in out if str(t["path"]) in wanted]
     return out
 
 
@@ -634,7 +643,7 @@ def write_archive(archive, places, files):
 
 def read_archive(archive):
     out = {}
-    with tarfile.open(archive, "r:gz") as tar:
+    with gzip.open(archive, "rb") as raw, tarfile.open(fileobj=raw, mode="r:") as tar:
         for m in tar:
             if m.issym():
                 out[m.name] = ["link", None, m.linkname]
@@ -645,6 +654,8 @@ def read_archive(archive):
                 for block in iter(lambda: f.read(1 << 20), b""):
                     h.update(block)
                 out[m.name] = ["file", stat.S_IMODE(m.mode), h.hexdigest()]
+        while raw.read(1 << 20):  # 末尾まで読むと、gzipの検査値も照合される
+            pass
     return out
 
 
@@ -662,9 +673,8 @@ def cmd_backup(manifest, args):
             raise Fail(f"保存先が導入先の中にある: {out}")
     if os.path.lexists(out):
         raise Fail(f"保存先がもうある: {out}")
-    part = out.with_name(out.name + ".partial")
-    discard(part)
-    part.mkdir(parents=True)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    part = Path(tempfile.mkdtemp(prefix=out.name + ".", suffix=".partial", dir=out.parent))
     try:
         write_archive(part / "skills.tar.gz", places, files)
         wrong = differences(files, read_archive(part / "skills.tar.gz"))
@@ -676,7 +686,7 @@ def cmd_backup(manifest, args):
         os.rename(part, out)
     except BaseException as e:
         shutil.rmtree(part, ignore_errors=True)
-        if isinstance(e, (OSError, tarfile.TarError)):
+        if isinstance(e, (OSError, EOFError, zlib.error, tarfile.TarError)):
             raise Fail(f"保存できなかった: {e}")
         raise
     for p in places:
@@ -693,7 +703,7 @@ def against_backup(manifest, saved):
     try:
         listing = json.loads((saved / "LISTING.json").read_text(encoding="utf-8"))
         broken = differences(listing["files"], read_archive(saved / "skills.tar.gz"))
-    except (OSError, ValueError, KeyError, EOFError, tarfile.TarError) as e:
+    except (OSError, ValueError, KeyError, EOFError, zlib.error, tarfile.TarError) as e:
         raise Fail(f"保存を読めない: {saved}（{e}）")
     if broken:
         raise Fail(f"保存の中身が一覧と合わない: {broken[0][1]} など{len(broken)}件")
@@ -740,7 +750,7 @@ def prepare(todo, backup):
             else:
                 write_tree(a["files"], staged)
         before = fingerprint(a["path"])
-        entries.append(dict(path=str(a["path"]), op=a["op"], state="planned", before=before, after=fingerprint(staged),
+        entries.append(dict(path=str(a["path"]), folder=os.path.realpath(a["path"].parent), op=a["op"], state="planned", before=before, after=fingerprint(staged),
                             saved=f"items/{i}-{a['name']}" if before else None))
         made += [d for d in missing_parents(a["path"]) if d not in made]
     (backup / "items").mkdir()
@@ -810,15 +820,27 @@ def load_journal(backup):
         data = json.loads((backup / "journal.json").read_text(encoding="utf-8"))
     except ValueError:
         raise Fail(f"台帳を読めない: {backup / 'journal.json'}。退避した物は {backup / 'items'} にある")
-    if isinstance(data, list):  # 最初の版の台帳。中断すると作業中の1件だけが末尾に載り、stagingが残る
-        cut = len(data) - 1 if (backup / "staging").exists() else len(data)
-        data = dict(version=1, made_dirs=[], entries=[dict(e, state="planned" if i >= cut else "done") for i, e in enumerate(data)])
+    if isinstance(data, list):  # 最初の版の台帳には、元の状態の記録が無い
+        data = dict(version=1, made_dirs=[], entries=[dict(e, state="done") for e in data])
     return data
+
+
+def fill_records(backup, journal):
+    """元の状態の記録が無い台帳に、退避した物から記録を作って書き足す。途中で止まっても、次に見分けられるようにする。"""
+    filled = False
+    for e in journal["entries"]:
+        if e["saved"] and not e.get("before") and not e.get("restored"):
+            e["before"] = fingerprint(backup / e["saved"])
+            filled = filled or bool(e["before"])
+    if filled:
+        write_json(backup / "journal.json", journal)
 
 
 def restore_one(backup, i, e):
     """元に戻せたらNone、戻せなければ理由を返す。戻せないときは、今ある物に触らない。"""
     path, staged = Path(e["path"]), backup / "staging" / str(i)
+    if e.get("folder") and os.path.realpath(path.parent) != e["folder"]:
+        return f"導入先が、適用したときと別の場所を指している（適用時: {e['folder']}）"
     discard(part_of(path, backup.name))
     now = fingerprint(path)
     placed = e["state"] == "done" or not os.path.lexists(staged) or now == e.get("after")
@@ -829,8 +851,6 @@ def restore_one(backup, i, e):
         discard(part_of(saved, backup.name))
         kept = fingerprint(saved)
         if kept is None:
-            if e["state"] == "planned" and now is not None and (e["op"] == "retire" or not placed):
-                return None  # 動かす前に止まり、そのあとで手直しされた物
             return f"退避した物が無い: {saved}"
         if e.get("before") and kept != e["before"]:
             return f"退避した物の中身が、退避したときの記録と違う: {saved}"
@@ -866,6 +886,7 @@ def cmd_restore(manifest, args):
              if p.name > args.id and not (p / "restored").exists() and (p / "journal.json").is_file()]
     if later:
         raise Fail(f"新しいapplyから順に戻す: {', '.join(reversed(later))}")
+    fill_records(backup, journal)
     entries, left = journal["entries"], []
     for i, e in reversed(list(enumerate(entries))):
         if e.get("restored"):
@@ -983,6 +1004,7 @@ def main():
     common.add_argument("--skill", action="append", default=[])
     common.add_argument("--target", action="append", default=[])
     common.add_argument("--with", dest="with_", action="append", default=[], help="任意導入のskillも入れる")
+    common.add_argument("--without", action="append", default=[], help="使わないskill。入っていれば退避して外す")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     for name in ("fetch", "verify", "status"):

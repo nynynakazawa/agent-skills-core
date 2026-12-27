@@ -2,7 +2,7 @@
 """Claude CodeとCodexの起動時の一覧に、manifestのskillが1回ずつ出るかを確かめる。
 
   python3 -I tools/list_skills.py                      # ~/.claude、~/.codex と *-homes/* の全部
-  python3 -I tools/list_skills.py --with design-taste-frontend
+  python3 -I tools/list_skills.py --with design-taste-frontend   # applyと同じ --with、--without を付ける
 
 Claudeは起動直後に出るinitの一覧を読む。短い依頼を1回送るので、利用枠を少し使う。
 Codexは `codex debug prompt-input` を読む。モデルは呼ばない。
@@ -59,9 +59,10 @@ def codex(home, cwd):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--with", dest="with_", action="append", default=[], metavar="SKILL")
+    ap.add_argument("--without", action="append", default=[], metavar="SKILL")
     args = ap.parse_args()
     m = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    want = [s["name"] for s in m["skills"] if s["status"] == "default" or s["name"] in args.with_]
+    want = [s["name"] for s in m["skills"] if (s["status"] == "default" or s["name"] in args.with_) and s["name"] not in args.without]
     gone = [r["name"] for r in m["retired"] if r["name"] not in want]
     gone += [s["name"] for s in m["skills"] if s["name"] not in want]
     jobs = [(claude, p) for p in [HOME / ".claude", *sorted(HOME.glob(".claude-homes/*"))] if (p / "skills").is_dir()]

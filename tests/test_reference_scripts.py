@@ -84,6 +84,19 @@ class FetchTest(unittest.TestCase):
         self.run_script("fetch_assets.sh", "img", "list.tsv")
         self.assertEqual(self.seen, [])
 
+    def test_url_with_brackets_is_sent_once(self):
+        self.replies = {"/a1.jpg": (429, b""), "/a2.jpg": (200, b"x"), "/a[1-2].jpg": (429, b"")}
+        self.listing(("img", "/a[1-2].jpg"), ("img", "/b.jpg"))
+        self.run_script("fetch_assets.sh", "img", "list.tsv", code=3)
+        self.assertEqual(self.seen, ["/a[1-2].jpg"])
+
+    def test_temporary_file_does_not_hit_saved_one(self):
+        self.replies = {"/a.part": (200, b"first"), "/a?z": (200, b"second")}
+        self.listing(("img", "/a.part"), ("img", "/a?z"))
+        self.run_script("fetch_assets.sh", "img", "list.tsv")
+        folder = self.work / "reference/assets" / self.host
+        self.assertEqual({p.name: p.read_bytes() for p in folder.iterdir()}, {"a.part": b"first", "a": b"second"})
+
     def test_css_without_extension(self):
         f = self.work / "css2"
         f.write_text("@font-face{src:url(/f/a.woff2)}")

@@ -17,7 +17,7 @@
 
 1. **初回の取得を許す。** 何もしなくてよい。取得先はGitHubで、照合値はskillに付いている。
 2. **先に置く。** 取得の時期と経路を自分で決めたいとき、またはエージェントに通信させたくないときに選ぶ。手順は下にある。
-3. **`impeccable` を使わない。** 講評と仕上げは `web-design-guidelines` と `make-interfaces-feel-better` で行う。入れないようにするには、`apply` に `--skill` で残りの11件と、外したい名前を並べる。旧版がすでに入っている場合は、旧版がそのまま残る。旧版も初回に同じ通信をするので、使わないなら導入先から別の場所へ移す。
+3. **`impeccable` を使わない。** `install.py` の `verify`、`diff`、`apply`、`status` と、`tools/list_skills.py` のすべてに `--without impeccable` を付ける。入っていれば、旧版も含めて退避して外す。付けずに `apply` すると、また入る。講評と仕上げは `web-design-guidelines` と `make-interfaces-feel-better` で行う。
 
 ## 先に置く
 
@@ -30,10 +30,12 @@ python3 -I tools/place_impeccable_engine.py                # 要るファイル�
 出たURLのファイルを、通信できる端末で取り、この端末に運ぶ。
 
 ```bash
-python3 -I tools/place_impeccable_engine.py <取ったファイル>   # 照合が合ったときだけ置く
-~/.agents/skills/impeccable/scripts/impeccable engine-probe   # 「impeccable-engine <版>」と出る
+python3 -I tools/place_impeccable_engine.py <取ったファイル> &&
+  ~/.agents/skills/impeccable/scripts/impeccable engine-probe
 ```
 
-更新の確認と一覧の取得も止めるなら、エージェントを起動する環境に `IMPECCABLE_OFFLINE=1` と `DO_NOT_TRACK=1` を設定する。
+SHA-256が一致したときだけ置き、続けて「impeccable-engine <版>」と出る。一致しなければ置かずに止まる。そのときは起動用スクリプトを動かさない。動かすと、GitHubへの取得が始まる。
+
+更新の確認、方向の一覧の取得、匿名の送信も止めるなら、エージェントを起動する環境に `IMPECCABLE_OFFLINE=1` と `DO_NOT_TRACK=1` を設定する。
 
 エンジンは版ごとに要る。`impeccable` の版を上げてエンジンの版が変わったら、同じ手順で置き直す。
