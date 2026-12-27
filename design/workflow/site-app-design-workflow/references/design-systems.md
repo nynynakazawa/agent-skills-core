@@ -22,7 +22,7 @@
 1. 余白、文字サイズ、角丸、グリッドは、それぞれ1つの系列に決める。
 2. 主軸に値がないときだけ、ほかから借りる。借りるときは系列ごと借り、値を1つずつ拾わない。
 3. 借りた系列と理由を `DESIGN.md` に書く。
-4. 系列にない値が要るときは、例外として理由を書く。3回同じ例外が出たら、系列のほうを見直す。
+4. 系列にない値が要るときは、例外とその理由を `DESIGN.md` に書く。3回同じ例外が出たら、系列のほうを見直す。
 
 たとえばApple HIGを主軸にWebを作る場合、HIGのLayoutとTypographyのページには、Webで使う余白の段階表が見当たらない。そこで余白だけFluent 2の系列を借り、文字サイズと押せる範囲はHIGに従う、と最初に決めて書いておく。
 
@@ -43,8 +43,8 @@ https://developer.apple.com/design/human-interface-guidelines/
 https://m3.material.io
 
 - **文字（サイズ/行送り、単位sp。Webでは16px=1remで換算）**：Display 57/64、45/52、36/44。Headline 32/40、28/36、24/32。Title 22/28、16/24、14/20。Body 16/24、14/20、12/16。Label 14/20、12/16、11/16
-- **角丸**：4、8、12、16、28、全円
-- **画面幅の区切り**：600、840、1200、1600dp。順にcompact、medium、expanded、large、extra-largeと呼ぶ
+- **角丸**：4、8、12、16、28px、全円
+- **画面幅の区切り**：600、840、1200、1600dp。この4つを境に、狭いほうからcompact、medium、expanded、large、extra-largeと呼ぶ
 - **押せる範囲**：48×48dp以上、あいだを8dp以上あける
 - 出典：[文字のトークン](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-sys-typescale.scss)、[角丸のトークン](https://github.com/material-components/material-web/blob/main/tokens/versions/v0_192/_md-sys-shape.scss)、[画面幅](https://developer.android.com/develop/ui/compose/layouts/adaptive/use-window-size-classes)、[押せる範囲](https://support.google.com/accessibility/android/answer/7101858)
 - 文字と角丸は、公式Web実装のv0_192時点の値である。m3.material.ioの本文は自動取得できず、最新の余白トークンは確かめていない。
@@ -56,9 +56,9 @@ https://fluent2.microsoft.design
 - **余白（基準4px）**：Webのトークンは 0、2、4、6、8、10、12、16、20、24、32px。デザインの説明ページには、さらに 28、36、40、48、52、56 も載っている
 - **文字（サイズ/行送り、px）**：10/14、12/16、14/20、16/22、20/28、24/32、28/36、32/40、40/52、68/92
 - **角丸**：2、4、6、8、12、16、24、32、40px、全円
-- **グリッド**：12カラムが一般的。溝は基準の倍数にする
+- **グリッド**：12カラムが一般的。カラムの間隔は基準の倍数にする
 - **画面幅の区切り**：320、480、640、1024、1366、1920px
-- **押せる範囲**：iOSとWebは44×44、Androidは48×48
+- **押せる範囲**：iOSとWebは44×44、Androidは48×48（出典に単位の記載はない）
 - 出典：[Layout](https://fluent2.microsoft.design/layout)、[余白のトークン](https://github.com/microsoft/fluentui/blob/master/packages/tokens/src/global/spacings.ts)、[文字のトークン](https://github.com/microsoft/fluentui/blob/master/packages/tokens/src/global/fonts.ts)
 
 ## IBM Carbon
@@ -74,18 +74,18 @@ https://carbondesignsystem.com
 
 https://atlassian.design
 
-- **余白（基準8px）**：0、2、4、6、8、12、16、20、24、32、40、48、64、80px。0〜8pxは小さな部品の中、12〜24pxは広めの部品、32〜80pxは区画のあいだに使う
+- **余白（基準8px）**：0、2、4、6、8、12、16、20、24、32、40、48、64、80px。0〜8pxは小さな部品の中、12〜24pxは大きめでゆとりのある部品の中、32〜80pxは区画のあいだに使う
 - **トークン名**：`space.100` が8px、`space.200` が16px。数字は基準に対する百分率
 - **見出し（サイズ/行送り、px）**：32/36、28/32、24/28、20/24、16/20、14/20、12/16。すべてBold
 - **本文**：16/24、14/20（標準）、12/16
-- **グリッド**：幅1024px以上は12カラムで溝16px、左右32px。480〜1023pxは6カラム、320〜479pxは2カラムで、どちらも溝12px、左右16px。最大幅は標準1296px、読み物864px
+- **グリッド**：幅1024px以上は12カラムで間隔16px、左右32px。480〜1023pxは6カラム、320〜479pxは2カラムで、どちらも間隔12px、左右16px。最大幅は標準1296px、読み物864px
 - 出典：[Spacing](https://atlassian.design/foundations/spacing)、[Grid](https://atlassian.design/foundations/grid)、[Typography](https://atlassian.design/foundations/typography)
 
 ## Ant Design
 
 https://ant.design
 
-- **グリッド**：24カラム。レイアウトの基準は8px。画面幅が変わっても溝の幅は固定する
+- **グリッド**：24カラム。レイアウトの基準は8px。画面幅が変わってもカラムの間隔は固定する
 - **画面幅の区切り**：576、768、992、1200、1600、1920px
 - **初期値**：文字14px、角丸6px、操作部品の高さ32px、サイズ計算の単位4px
 - 出典：[Layout](https://ant.design/docs/spec/layout)、[Grid](https://ant.design/components/grid)、[初期トークン](https://github.com/ant-design/ant-design/blob/master/components/theme/themes/seed.ts)
@@ -100,11 +100,11 @@ https://liquidglass.onemorethink.dev/docs
 
 Appleの公式指針（[Materials](https://developer.apple.com/design/human-interface-guidelines/materials)）が求めていることは次の3つである。
 
-- ガラスを使うのは、タブバーやサイドバーなど、中身の上に浮く操作部品にする。本文や一覧の背景には使わない。
+- ガラスは、タブバーやサイドバーなど、中身の上に浮く操作部品に使う。本文や一覧の背景には使わない。
 - 使う数を絞る。いちばん大事な操作だけにする。
 - 透明度の高いclearは、写真など見た目が豊かな背景の上に限る。
 
-Webで作るときは、背景がどう変わっても文字の明暗差が足りるかを測る。透明度を下げる設定と、対応していないブラウザでは、不透明な面に切り替える。部品を入れるなら、React 19とTailwind CSS v4が前提になる。
+Webで作るときは、背景がどう変わっても文字の明暗差が足りることを確かめる。透明度を下げる設定が有効なときと、対応していないブラウザでは、不透明な面に切り替える。部品を入れるなら、React 19とTailwind CSS v4が前提になる。
 
 ## DESIGN.md の書式
 
@@ -114,6 +114,7 @@ Webで作るときは、背景がどう変わっても文字の明暗差が足�
 - 主軸：<システム名>（確かめた日：<日付>）
 - 選んだ理由：
 - 借りた系列：<項目>を<システム名>から。理由：
+- 系列にない値（例外）とその理由：
 
 ## トークン
 | 名前 | 値 | 使うところ |
@@ -127,7 +128,7 @@ Webで作るときは、背景がどう変わっても文字の明暗差が足�
 - 角丸：
 
 ## グリッドと画面幅
-| 幅 | カラム | 溝 | 左右の余白 | 並べ替えるもの |
+| 幅 | カラム | 間隔 | 左右の余白 | 並べ替えるもの |
 |---|---|---|---|---|
 
 ## 見せる順番

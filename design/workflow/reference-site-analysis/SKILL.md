@@ -62,21 +62,26 @@ awk -F'\t' '$1=="css"{print $2}' reference/assets.tsv | sort -u | while IFS= rea
   file="reference/assets/${url#*://}"; file="${file%%\?*}"
   [ -f "$file" ] && python3 -I "SKILL_DIR/scripts/list_assets.py" "$file" "$url"
 done | sort -u > reference/assets-css.tsv
-for kind in css img font; do
+cut -f1 reference/assets-css.tsv | uniq -c
+for kind in css img; do
   bash "SKILL_DIR/scripts/fetch_assets.sh" "$kind" reference/assets-css.tsv
 done
 ```
 
-`@import` で読まれるCSSも `css` として出る。その先にさらに `url()` があれば、同じ手順をもう一度通す。
+フォントは、件数を見てから決める。日本語フォントは100以上に分割されていることがある。書体名、太さ、サイズがわかれば分析には足りるので、全部は取らない。商用フォントは取得せず、名前だけを記録する。字形まで調べる必要があり、再配布を認めたフォントで件数も少ないときは、次で取る。
 
-Google Fontsは、送ったUser-Agentに合わせて返すCSSを変える。UAを付けて取り、中のURLを調べる。
+```bash
+bash "SKILL_DIR/scripts/fetch_assets.sh" font reference/assets-css.tsv
+```
+
+`@import` で読まれるCSSも `css` として出る。その先にさらに `url()` があれば、上の最初のコマンドの入力を `reference/assets-css.tsv` に、出力を `reference/assets-css2.tsv` に変えて、もう一度通す。同じ名前に出力すると、読む前に空になる。
+
+Google Fontsは、送ったUser-Agentに合わせて返すCSSを変える。調べるサイトが使っているGoogle FontsのURLに置き換え、UAを付けて取り、中のURLを調べる。
 
 ```bash
 curl -sL -A "$UA" "https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700&display=swap" -o reference/fonts.css
 grep -oE 'https://fonts\.gstatic\.com[^)]+' reference/fonts.css | sort -u | head
 ```
-
-日本語フォントは100以上に分割されていることがある。書体名、太さ、サイズがわかれば分析には足りるので、全部は取らない。商用フォントは名前だけを記録し、ファイルを使い回さない。
 
 ## 4. JavaScriptを取る（動きを調べるときだけ）
 
@@ -87,9 +92,9 @@ bash "SKILL_DIR/scripts/fetch_assets.sh" js reference/assets.tsv
 grep -rhoiE 'gsap|ScrollTrigger|lenis|three(\.module)?|framer-motion|lottie|swiper' reference/assets --include='*.js' | tr 'A-Z' 'a-z' | sort | uniq -c
 ```
 
-JavaScriptが別のJavaScriptを `import` していると、取りこぼしが出る。5のあとに手元で開き、開発者ツールのConsoleとNetworkで404になったものを足す。
+JavaScriptが別のJavaScriptを `import` していると、取りこぼしが出る。5のあとに手元で開き、開発者ツールのConsoleとNetworkで404になったものを取得する。
 
-## 5. 外部への通信を消し、手元のファイルを指す
+## 5. 計測タグを消し、参照先を手元のファイルに直す
 
 先にアクセス解析とタグ管理を消す。残したまま開くと、相手の計測に自分の閲覧が混ざる。元のファイルは残し、`local.html` を直す。
 
@@ -100,10 +105,10 @@ perl -0777 -i -pe '
   s{<script\b[^>]*(?:googletagmanager|google-analytics|clarity\.ms|hotjar|facebook\.net)[^>]*>\s*</script>}{}gis;
   s{<noscript>(?:(?!</noscript>).)*googletagmanager(?:(?!</noscript>).)*</noscript>}{}gis;
 ' reference/local.html
-grep -ciE 'googletagmanager|google-analytics|gtag\(' reference/local.html
+grep -ciE 'googletagmanager|google-analytics|gtag\(|clarity\.ms|hotjar|fbevents|facebook\.net' reference/local.html
 ```
 
-最後の行が0なら消えている。`s|<script>.*googletagmanager.*</script>||g` のような書き方は使わない。1行に圧縮されたHTMLでは、最初の `<script>` から最後の `</script>` まで、本文ごと消えてしまう。
+最後の `grep` が0と表示すれば、挙げた計測タグは残っていない。0でなければ、残った行を見て手で消す。`s|<script>.*googletagmanager.*</script>||g` のような書き方は使わない。1行に圧縮されたHTMLでは、最初の `<script>` から最後の `</script>` まで、本文ごと消えてしまう。
 
 次に、参照先を手元のファイルに書き換える。
 
@@ -115,7 +120,7 @@ HOST="$SITE_HOST" perl -i -pe '
 ' reference/local.html
 ```
 
-`srcset` の相対パス、CSSの中の `/fonts/...`、CDNなど別ドメインのファイルは、この置き換えでは直らない。404になったものを見て足す。`<a>` のリンク先も書き換わるが、1ページの分析には支障がない。
+`srcset` の相対パスとCSSの中の `/fonts/...` は、この置き換えでは直らない。開発者ツールで404になったものを取得し、参照先を書き換える。CDNなど別ドメインのファイルは404にならず、外部へ通信し続ける。Networkで通信先を見て、必要なら同じように手元のファイルへ書き換える。`<a>` のリンク先も書き換わるが、1ページの分析には支障がない。
 
 手元で開くときは、ファイルを直接開かず、自分のマシンだけで見えるサーバーを使う。
 
@@ -128,7 +133,7 @@ python3 -m http.server 8765 --bind 127.0.0.1 --directory reference
 
 ## 6. 値を読み取る
 
-よく使われている値から見る。出現回数の多い数値が、そのサイトの系列である。
+よく使われている値から見る。出現回数の多い数値が、そのサイトの余白や文字サイズの系列だと見当を付けられる。
 
 ```bash
 CSS=$(find reference/assets -name '*.css')
@@ -162,4 +167,4 @@ CSSに書かれた値と、画面で効いている値は違うことがある�
 
 「借りること」は、比率、順番、考え方で書く。たとえば「見出しと本文の大きさを4倍離す」は借りられる。相手のロゴ、写真、文章、独自の図柄は借りない。
 
-まとめたら `site-app-design-workflow` に戻り、主軸のデザインシステムと一枚絵に反映する。分析が終わったら、`ANALYSIS.md` を残して `reference/assets` を消してよいか、ユーザーに確認する。
+新しい画面を作る途中で調べたのなら、`site-app-design-workflow` に戻り、仕様と一枚絵に反映する。分析が終わったら、`ANALYSIS.md` だけを残し、`reference/` のほかのファイル（取得したHTMLとCSS、一覧、`assets`）を消してよいか、ユーザーに確認する。
