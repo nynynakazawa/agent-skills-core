@@ -994,9 +994,9 @@ def cmd_build(manifest, args):
                 for s in chosen for v in ["default", *s.get("variants", {})]]
     for name, files in rendered:
         write_tree(files, out / "dist" / name)
-    for f in ("install.py", "manifest.json", "known-digests.json", "README.md"):
+    for f in ("install.py", "manifest.json", "known-digests.json", "README.md", "LICENSE"):
         shutil.copy2(ROOT / f, out / f)
-    for d in ("tools", "docs"):
+    for d in ("tools", "docs", "licenses"):
         shutil.copytree(ROOT / d, out / d, ignore=shutil.ignore_patterns(*IGNORE))
     if args.originals:
         shutil.copytree(args.originals, out / "originals", ignore=shutil.ignore_patterns(*IGNORE))

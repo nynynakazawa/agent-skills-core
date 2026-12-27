@@ -34,6 +34,13 @@ writing/                     文章系
 
 ## 使い方
 
+```bash
+git clone https://github.com/nynynakazawa/writing-design-skills.git
+cd writing-design-skills
+```
+
+`apply` は、`manifest.json` の `retired` にある名前のskillも退避して外す。先に `apply --dry-run` で予定を確かめる。
+
 Python 3.8以上とGitで動く。`tools/list_skills.py` は `claude` と `codex` も使う。
 
 ```bash
@@ -84,7 +91,7 @@ Codexは `~/.agents/skills` と `~/.codex/skills` の両方を読む。両方に
 python3 -I tools/list_skills.py
 ```
 
-ClaudeとCodexの構成ごとに、起動時の一覧に各skillが1回ずつ出るかを調べる。VMへ入れる手順は [docs/vm-install.md](docs/vm-install.md) にある。
+ClaudeとCodexの構成ごとに、起動時の一覧に各skillが1回ずつ出るかを調べる。Gitを使わず、配布物で別のマシンへ入れる手順は [docs/vm-install.md](docs/vm-install.md) にある。
 
 ## impeccableの通信
 
@@ -116,5 +123,7 @@ python3 install.py build <出力先> --originals <棚卸し時の原本のフォ
 `--originals` は省ける。付けると、配布物の `diff` が、手直しされた箇所を原本との差分で出せる。
 
 ## ライセンス
+
+自作の物（`install.py`、`tools/`、`tests/`、`docs/`、`site-app-design-workflow`、`reference-site-analysis`、`article-writing`、`japanese-writing`）は [MIT](LICENSE) とする。`japanese-writing` の本文の一部は、k16shikano氏のGist（[Unlicense](licenses/k16shikano-gist-Unlicense.txt)）と一致する。`licenses/` には、大元から写したライセンス文を置く。submoduleで参照する物に、このリポジトリのMITは及ばない。
 
 他者のskillは、それぞれのライセンスに従う。導入時に、各skillのフォルダへライセンス文と `.skill-source.json`（大元、コミット、変更の有無）を入れる。`web-design-guidelines` の大元にはLICENSEファイルが無く、READMEに「MIT」とだけ書かれている。
