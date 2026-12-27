@@ -1,4 +1,4 @@
-# writing-design-skills
+# agent-skills-core
 
 デザイン、文章、セキュリティ、調査、開発のskillを1つの分類ツリーで管理し、Claude Code、Codex、Museの全導入先へ同じ内容で入れるリポジトリ。Antigravity（agy）からも同じ物が見える。作業を頼むと、入口の `skill-router` がツリーをたどって、合うskillを選ぶ。
 
@@ -67,12 +67,18 @@ dev/                                        開発
 ## 新しいPCに入れる
 
 ```bash
-git clone https://github.com/nynynakazawa/writing-design-skills.git
-cd writing-design-skills
+git clone https://github.com/nynynakazawa/agent-skills-core.git
+cd agent-skills-core
 python3 install.py fetch                     # 他者のskillを、固定した版で取る
 python3 install.py backup ~/skills-backup    # 今の状態を保存する
 python3 bootstrap.py --dry-run               # 予定を見る
 python3 bootstrap.py                         # 入れる
+```
+
+非公開分も使う端末では、`fetch` の前に、隣のフォルダへ取っておく（権限が要る）。フォルダの名前は、公開分のフォルダの名前に `-private` を付けた物にする。違う名前だと見つからない。
+
+```bash
+git clone https://github.com/nynynakazawa/agent-skills-private.git ../agent-skills-core-private
 ```
 
 `bootstrap.py` は、[registry.json](registry.json) の構成要素を、入れられる物から順に入れる。
@@ -80,7 +86,7 @@ python3 bootstrap.py                         # 入れる
 | 構成要素 | 役割 | 無いとき |
 |---|---|---|
 | このリポジトリ | skillの分類と導入 | |
-| `writing-design-skills-private`（非公開） | 事業、個人用途、連携のskill。隣のフォルダにあれば重ねて入れる | 飛ばす |
+| `agent-skills-private`（非公開） | 事業、個人用途、連携のskill。隣の `agent-skills-core-private` フォルダにあれば重ねて入れる | 飛ばす |
 | `ai-roles`（非公開） | モデルの担当分けと、Claude Code、Codex、agyの権限設定 | 飛ばす |
 | [bindery](https://github.com/nynynakazawa/bindery) | エージェントが共有する記憶 | 入れ方を案内する |
 
@@ -142,6 +148,8 @@ Codexは `~/.agents/skills` と `~/.codex/skills` の両方を読む。両方に
 別のリポジトリのskillを1つに束ねた物（`web-research`、`english-writing`）では、中の `SKILL.md` を `GUIDE.md` に改名し、リンクも合わせる。そのまま入れると、別のskillとして一覧に出るおそれがある。
 
 ## 消えないようにしていること
+
+保存先のフォルダ名と導入済みの印には、改名前の名前 `writing-design-skills` を使い続けている。変えると、前に入れた物を見分けられなくなるためである。
 
 - 置き換える物と外す物は、`~/.local/state/writing-design-skills/backups/<退避ID>/` に移す。削除はしない。
 - 適用は、入れる物をすべて用意し、元の状態を台帳に書いてから始める。台帳は別名で書き切ってから置き換えるので、途中で止まっても `restore` で戻せる。

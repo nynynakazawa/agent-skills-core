@@ -4,7 +4,7 @@
     {
       "id": "skills",
       "role": "skillの分類と導入（公開分）。skill分類の原本",
-      "repo": "https://github.com/nynynakazawa/writing-design-skills",
+      "repo": "https://github.com/nynynakazawa/agent-skills-core",
       "visibility": "public",
       "required": true,
       "path": "."
@@ -12,10 +12,10 @@
     {
       "id": "skills-private",
       "role": "非公開のskill（事業、個人用途、連携）。公開分に重ねて入れる",
-      "repo": null,
+      "repo": "https://github.com/nynynakazawa/agent-skills-private",
       "visibility": "private",
       "required": false,
-      "note": "GitHubには置いていない。このリポジトリの隣の <リポジトリ名>-private か、配布物の overlay/ にあれば自動で使う"
+      "note": "自動では取らない。権限のある端末で、このリポジトリの隣に <このフォルダの名前>-private という名前で git clone しておくと使う。配布物なら overlay/ を使う"
     },
     {
       "id": "ai-roles",

@@ -41,7 +41,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MARKER = ".skill-source.json"
-MANAGED_BY = "writing-design-skills"
+MANAGED_BY = "writing-design-skills"  # 改名前の名前。導入済みの印と退避先に使っているので変えない
 IGNORE = {".git", ".DS_Store", "__pycache__"}
 TREE = ("<!-- tree:begin -->", "<!-- tree:end -->")
 RULES = ("<!-- skills:begin -->", "<!-- skills:end -->")
