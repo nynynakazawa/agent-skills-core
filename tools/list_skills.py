@@ -100,7 +100,7 @@ def main():
     ap.add_argument("--overlay", metavar="フォルダ")
     args = ap.parse_args()
     args.skill, args.category = [], []
-    os.environ["PATH"] += os.pathsep + str(HOME / ".local/bin")  # SSHや定期実行では、PATHに入っていないことがある
+    os.environ["PATH"] += os.pathsep.join(["", str(HOME / ".local/bin"), "/opt/homebrew/bin"])  # SSHや定期実行では、PATHに入っていないことがある
     install = load_install()
     manifest = install.load_manifest(install.find_overlay(args.overlay))
     jobs = [(claude, p) for p in [HOME / ".claude", *sorted(HOME.glob(".claude-homes/*"))] if (p / "skills").is_dir()]
