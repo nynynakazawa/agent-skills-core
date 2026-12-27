@@ -3,10 +3,13 @@
 
   python3 -I tools/usage_report.py [--exclude 文字列] [--since YYYY-MM-DD] [--json 出力先]
 
-数え方（どれもセッション数。同じ日付の複製や再開で重なることがある）
+数え方（どれも、その形の記録が1回以上あるログファイルの数。1つのログの中で何回使っても1と数える。
+同じ会話の複製や再開で重なることがある。0は「この形の記録があるログが無い」で、使っていない証明ではない）
   一覧  skillの一覧に名前が載った。使った証拠にはならない
   呼出  Claude: Skillツールかスラッシュコマンド / Codex: <skill>の差し込み（$名前での指定）
-  読込  ツールの引数に <名前>/SKILL.md がある。Codexはこの形でskillを使う。保守で中を見ただけの分も混ざる
+  読込  ツールの引数に <名前>/SKILL.md という文字列がある。Codexはこの形でskillを読む。
+        本文を読めたとは限らない。保守で見ただけの分、文字列を書いただけの分、失敗した分も入る。
+        `cd <名前> && cat SKILL.md` のように、名前とSKILL.mdが離れた形は数えない
 ログの本文は出力しない。.zstの展開にはzstdかNode 22.15以上を使い、無ければ飛ばした数を出す。
 """
 import argparse
@@ -49,9 +52,19 @@ def lines(path, tool):
         with subprocess.Popen(tool + [path], stdout=subprocess.PIPE) as p:
             for raw in p.stdout:
                 yield raw.decode("utf-8", "replace")
+        if p.returncode:
+            raise OSError(f"展開が終了コード{p.returncode}で終わった")
     else:
         with open(path, encoding="utf-8", errors="replace") as f:
             yield from f
+
+
+def readable(path, tool, broken):
+    """途中で読めなくなったら、そこまでの分を使い、読めなかったことを残す。"""
+    try:
+        yield from lines(path, tool)
+    except OSError as e:
+        broken.append(str(e))
 
 
 def claude(d, hit):
@@ -93,8 +106,8 @@ def codex(d, hit):
 
 def scan(job):
     kind, path, tool, exclude, since = job
-    found, cwd, seen = collections.defaultdict(set), "", 0
-    for line in lines(path, tool):
+    found, cwd, seen, broken = collections.defaultdict(set), "", 0, []
+    for line in readable(path, tool, broken):
         seen += 1
         if not cwd:
             m = re.search(r'"cwd":"([^"]*)"', line)
@@ -109,7 +122,7 @@ def scan(job):
             continue
         (claude if kind == "Claude" else codex)(d, lambda k, names: found[k].update(names))
     skip = bool(exclude and any(x in cwd or x in path for x in exclude))
-    return kind, path, cwd, skip, seen, {k: sorted(v) for k, v in found.items()}
+    return kind, path, cwd, skip, seen, {k: sorted(v) for k, v in found.items()}, bool(broken)
 
 
 def main():
@@ -139,9 +152,9 @@ def main():
     kept = [r for r in results if not r[3]]
     files = collections.Counter(r[0] for r in kept)
     print(f"ログ: Claude {files['Claude']}件、Codex {files['Codex']}件。除外 {len(results) - len(kept)}件、"
-          f"展開できず {skipped}件、空 {sum(r[4] == 0 for r in kept)}件")
+          f"展開の道具が無く飛ばした {skipped}件、途中で読めなくなった {sum(r[6] for r in kept)}件、空 {sum(r[4] == 0 for r in kept)}件")
     count = collections.Counter((r[0], k, n) for r in kept for k, names in r[5].items() for n in names)
-    print("| skill | Claude 一覧 | Claude 呼出 | Claude 読込 | Codex 一覧 | Codex 呼出 | Codex 読込 |\n|---|---|---|---|---|---|---|")
+    print("数字は、その形の記録があるログの数\n\n| skill | Claude 一覧 | Claude 呼出 | Claude 読込 | Codex 一覧 | Codex 呼出 | Codex 読込 |\n|---|---|---|---|---|---|---|")
     for n in NAMES:
         row = [count[(k, c, n)] for k in ("Claude", "Codex") for c in ("一覧", "呼出", "読込")]
         if any(row):

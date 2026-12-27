@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """HTMLかCSSから参照ファイルのURLを抜き出し、絶対URLにして「種類<TAB>URL」で出す。
 
-使い方: python3 -I list_assets.py <HTMLかCSSのファイル> <そのファイルのURL>
+使い方: python3 -I list_assets.py <HTMLかCSSのファイル> <そのファイルのURL> [css]
+拡張子の無いCSS（Google Fontsの css2 など）は、3つめに css と書く。書かなければ拡張子で見分ける。
 ネットワークには接続しない。取得したファイルの中身は実行しない。
 """
 import re
@@ -94,12 +95,12 @@ class Assets(HTMLParser):
 
 
 def main():
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4) or sys.argv[3:] not in ([], ["css"]):
         sys.exit(__doc__)
     path, base = sys.argv[1], sys.argv[2]
     with open(path, encoding="utf-8", errors="replace") as f:
         text = f.read()
-    if urlsplit(base).path.lower().endswith(".css") or path.lower().endswith(".css"):
+    if sys.argv[3:] or urlsplit(base).path.lower().endswith(".css") or path.lower().endswith(".css"):
         found = list(from_css(text))
     else:
         parser = Assets()

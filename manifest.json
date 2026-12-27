@@ -134,7 +134,7 @@
             "https://www.skills.sh/pbakaus/impeccable/impeccable"
           ]
         },
-        "note": "初回利用時に実行ファイルをGitHub Releasesから取得する（チェックサム照合あり）。hookは登録しない"
+        "note": "初回利用時に実行ファイル（約25〜31MB）をGitHub Releasesから取得する（チェックサム照合あり）。IMPECCABLE_OFFLINEとDO_NOT_TRACKではこの取得は止まらない。避ける方法はdocs/impeccable-network.md。hookは登録しない"
       }
     },
     {
@@ -287,7 +287,19 @@
       "path": "writing/japanese/japanese-writing",
       "status": "default",
       "role": "日本語の語句、記号、表記",
-      "derived_from": "本文の一部がk16shikano氏のjapanese-tech-writing（Unlicense）と一致する"
+      "derived_from": "本文の一部がk16shikano氏のjapanese-tech-writing（Unlicense）と一致する",
+      "published": {
+        "repo": "https://github.com/nynynakazawa/anti-slop-writing",
+        "path": "japanese-writing/SKILL.md",
+        "commit": "9dbb9472948eb4aee768eb6388a629cd8ded31a8",
+        "blob": "6af43bd2e4822927072574326e7d4f230c64ed40",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "licenses/anti-slop-writing-MIT.txt"
+        },
+        "checked": "2026-12-27",
+        "note": "整理前の原本（25,451バイト）が公開版と完全に一致する。公開元のアカウント名は、このリポジトリのコミット名義と同じ。今の版は、分担の節の追加と、english-writingへの参照をhumanizerに直した点が公開版と違う"
+      }
     },
     {
       "name": "humanizer",
@@ -397,52 +409,52 @@
     {
       "name": "design-taste-frontend-v1",
       "replaced_by": "frontend-design",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した"
     },
     {
       "name": "gpt-taste",
       "replaced_by": "frontend-design",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した"
     },
     {
       "name": "high-end-visual-design",
       "replaced_by": "frontend-design",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した"
     },
     {
       "name": "minimalist-ui",
       "replaced_by": "frontend-design",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した"
     },
     {
       "name": "industrial-brutalist-ui",
       "replaced_by": "frontend-design",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した"
     },
     {
       "name": "redesign-existing-projects",
       "replaced_by": "impeccable",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した"
     },
     {
       "name": "stitch-design-taste",
       "replaced_by": "site-app-design-workflow",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。DESIGN.mdの作成は新しい制作手順に含む"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した。DESIGN.mdの作成は新しい制作手順に含む。Google Stitchの画面生成に渡すための書式と手順は引き継いでいない"
     },
     {
       "name": "image-to-code",
       "replaced_by": "site-app-design-workflow",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。絵を先に作る流れは新しい制作手順に含む"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した。絵を先に作る流れは新しい制作手順に含む"
     },
     {
       "name": "imagegen-frontend-web",
       "replaced_by": "site-app-design-workflow",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。区画ごとに1枚という決まりが、一枚絵で了承を取る手順と合わない"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した。区画ごとに1枚という決まりが、一枚絵で了承を取る手順と合わない"
     },
     {
       "name": "imagegen-frontend-mobile",
       "replaced_by": "site-app-design-workflow",
-      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。絵を先に作る流れは新しい制作手順に含む"
+      "reason": "tasteskillの旧版。サーバーのログで利用の記録0件。大元も2026-10-19に本体から外した。絵を先に作る流れは新しい制作手順に含む。端末の枠に入れたアプリ画面の画像だけを作る用途は引き継いでいない"
     },
     {
       "name": "design-taste-frontend",
@@ -453,17 +465,17 @@
     {
       "name": "stop-slop",
       "replaced_by": "humanizer",
-      "reason": "英文のAIらしい型の除去で役割が同じ。スター数と更新日でhumanizerが上"
+      "reason": "英文のAIらしい型の除去で役割が同じ。スター数と更新日でhumanizerが上。5項目で採点し、35点未満なら書き直させる手順は引き継いでいない。ダッシュの扱いも違う"
     },
     {
       "name": "writing-guidelines",
       "replaced_by": "humanizer",
-      "reason": "Vercelの社内文書向けの規則。使うたびに固定されていないURLから指示文を取る"
+      "reason": "使うたびに、版を固定していないURLから指示文を取るため外す。文書をVercelの文章規則に照らし、違反をファイル名と行番号で返す機能は、humanizerでは代わりにならない"
     },
     {
       "name": "japanese-natural-writing",
       "replaced_by": "article-writing",
-      "reason": "article-writingのreferencesへ全文を移した"
+      "reason": "文体の原則と例をarticle-writingのreferencesへ移した。見出しと導入文は書き換え、校正に使うモデルの指定は親のarticle-writingに移した。独立した名前では呼べなくなる"
     }
   ]
 }

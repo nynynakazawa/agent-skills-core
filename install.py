@@ -4,7 +4,9 @@
   python3 install.py fetch                 submoduleを固定した版で取る
   python3 install.py verify                manifest、版、ライセンス、SKILL.mdを検査する
   python3 install.py status                導入先ごとの状態を出す
-  python3 install.py diff                  導入先ごとの差分を出す
+  python3 install.py diff                  導入先ごとの差分を出す（「要確認」は編集された箇所も出す）
+  python3 install.py backup <保存先>       applyが見る導入先を丸ごと保存し、元と照合する
+  python3 install.py compare <保存先>      その保存と今の導入先を比べる
   python3 install.py apply --dry-run       変更の予定だけを出す
   python3 install.py apply                 適用する（置き換えた物は退避する）
   python3 install.py restore <退避ID>      そのapplyの前に戻す
@@ -12,18 +14,23 @@
 
 共通の絞り込み: --category writing/japanese  --skill NAME  --target ID  --with NAME
 標準ライブラリだけで動く（Python 3.8以上）。
+
+終了コード: 0=済んだ、1=差分や問題がある、2=エラーで止まった、3=一部だけ済み、触っていない物が残っている
 """
 import argparse
 import datetime
 import difflib
+import errno
 import glob
 import hashlib
 import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import sys
+import tarfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -120,7 +127,8 @@ def render(skill, variant):
         missing = set(skill["include"]) - set(files)
         if missing:
             raise Fail(f"{skill['name']}: includeのファイルが無い: {sorted(missing)}")
-    for rel, src in skill.get("upstream", {}).get("license_files", {}).items():
+    source_info = skill.get("upstream") or skill.get("published") or {}
+    for rel, src in source_info.get("license_files", {}).items():
         files[rel] = ((ROOT / src).read_bytes(), False)
     for rule in skill.get("transforms", []):
         transform(files, rule, skill["name"])
@@ -128,6 +136,9 @@ def render(skill, variant):
     if skill["origin"] == "upstream":
         marker["upstream"] = {k: skill["upstream"][k] for k in ("repo", "ref", "commit", "license")}
         marker["modified"] = bool(skill.get("transforms"))
+    elif "published" in skill:
+        marker["published"] = {k: skill["published"][k] for k in ("repo", "path", "commit", "license")}
+        marker["modified"] = True
     files[MARKER] = ((json.dumps(marker, ensure_ascii=False, indent=2) + "\n").encode(), False)
     return files
 
@@ -247,10 +258,28 @@ def is_ours_or_known(path, name, known):
     return bool(m and m["digest"] == digest(files)) or digest(files, modes=False) in known.get(name, [])
 
 
+def same_tree(path, files):
+    try:
+        return digest(read_tree(path)) == digest(files)
+    except Fail:
+        return False
+
+
 def plan(manifest, args):
+    """実際に行うことをそのまま並べる。表示したあとで操作を変えない。"""
     chosen, retired = select(manifest, args)
     known = known_digests()
+    force = getattr(args, "force_known_name", False)
     actions = []
+
+    def settle(a, usual):
+        if is_ours_or_known(a["path"], a["name"], known):
+            a["op"] = usual
+        elif force:
+            a.update(op=usual, forced=True)
+        else:
+            a["op"] = "conflict"
+
     for t in targets(manifest, args):
         if t["alias_of"]:
             actions.append(dict(op="alias", target=t))
@@ -265,27 +294,52 @@ def plan(manifest, args):
                 a["op"] = "add"
             elif form == "link" and kind == "link" and os.readlink(path) == link:
                 a["op"] = "ok"
-            elif form == "copy" and kind == "dir" and digest(read_tree(path)) == digest(files) and marker_of(path):
+            elif form == "copy" and kind == "dir" and marker_of(path) and same_tree(path, files):
                 # 中身が同じでも、大元の版が変わっていれば記録だけ更新する
                 same = (path / MARKER).read_bytes() == files[MARKER][0]
                 a["op"] = "ok" if same else "update"
             else:
-                a["op"] = "update" if is_ours_or_known(path, s["name"], known) else "conflict"
+                settle(a, "update")
             actions.append(a)
         for r in retired:
             path = t["path"] / r["name"]
             kind = current(path)
             if kind == "absent":
                 continue
-            ok = is_ours_or_known(path, r["name"], known)
-            actions.append(dict(op="retire" if ok else "conflict", target=t, name=r["name"], path=path, kind=kind,
-                                reason=r["reason"], replaced_by=r["replaced_by"], retiring=True))
+            a = dict(target=t, name=r["name"], path=path, kind=kind,
+                     reason=r["reason"], replaced_by=r["replaced_by"], retiring=True)
+            settle(a, "retire")
+            actions.append(a)
+    hold_links(actions, manifest)
     return actions
+
+
+def hold_links(actions, manifest):
+    """リンク先の実体を確かめられないリンクは張らない。中身が未確認の物を、ほかの構成へ広げないため。"""
+    hub = hub_path(manifest)
+    at_hub = {a["name"]: a for a in actions if a["op"] != "alias" and not a.get("retiring") and a["target"]["id"] == "agents"}
+    for a in actions:
+        if a.get("form") != "link" or a["op"] == "conflict":
+            continue
+        source = at_hub.get(a["name"])
+        if source:
+            if source["op"] == "conflict" and a["op"] != "ok":
+                a.update(op="blocked", why=f"{hub} の実体が要確認なので、リンクを張らない")
+        elif not (hub / a["name"] / "SKILL.md").is_file():
+            a.update(op="blocked", why=f"実体が {hub} に無い。--target に agents も加える", no_source=True)
+        elif not same_tree(hub / a["name"], a["files"]):
+            a.update(op="blocked", why=f"{hub} の実体が、今入れる版と違う。--target に agents も加えて確かめる")
 
 
 # ---------------------------------------------------------------- コマンド
 
-LABEL = {"add": "追加", "update": "更新", "ok": "一致", "retire": "撤去", "conflict": "要確認", "alias": "同じ場所"}
+LABEL = {"add": "追加", "update": "更新", "ok": "一致", "retire": "撤去", "conflict": "要確認", "blocked": "保留",
+         "alias": "同じ場所"}
+UNTOUCHED = ("conflict", "blocked")
+
+
+def label(a):
+    return ("強制" if a.get("forced") else "") + LABEL[a["op"]]
 
 
 def show(actions, verbose=True):
@@ -302,16 +356,29 @@ def show(actions, verbose=True):
             continue
         extra = ""
         if a.get("retiring"):
-            extra = f"  → {a['replaced_by']}（{a['reason']}）"
+            extra = f"  → {a['replaced_by']}"
         elif a.get("form") == "link":
             extra = f"  -> {a['link']}"
         if a["op"] == "conflict":
-            extra += "  中身が記録に無いため触らない。確認後に --force-known-name で置き換えられる"
-        print(f"  {LABEL[a['op']]}  {a['name']}{extra}")
+            extra += "  中身が記録に無いため触らない。diffで確かめる"
+        elif a["op"] == "blocked":
+            extra += f"  {a['why']}"
+        elif a.get("forced"):
+            extra += "  中身が記録に無い物を、退避して置き換える" if a["op"] == "update" else "  中身が記録に無い物を、退避して外す"
+        print(f"  {label(a)}  {a['name']}{extra}")
     counts = {}
     for a in actions:
-        counts[a["op"]] = counts.get(a["op"], 0) + 1
-    print("\n合計: " + "、".join(f"{LABEL[k]} {v}" for k, v in sorted(counts.items())))
+        counts[label(a)] = counts.get(label(a), 0) + 1
+    print("\n合計: " + "、".join(f"{k} {v}" for k, v in sorted(counts.items())))
+
+
+def show_untouched(actions, heading):
+    rest = [a for a in actions if a["op"] in UNTOUCHED]
+    if rest:
+        print(f"\n{heading}触らない物が{len(rest)}件ある:")
+        for a in rest:
+            print(f"  {LABEL[a['op']]}  {a['path']}")
+    return bool(rest)
 
 
 def cmd_status(manifest, args):
@@ -320,105 +387,472 @@ def cmd_status(manifest, args):
     return 0 if all(a["op"] in ("ok", "alias") for a in actions) else 1
 
 
+def contents(path):
+    """見せるための読み方。リンクはたどらず、リンク先の文字列を中身とみなす。"""
+    path = Path(path)
+    if not path.is_dir():
+        return {}
+    out = {}
+    for dirpath, dirnames, filenames in os.walk(path):
+        dirnames[:] = sorted(d for d in dirnames if d not in IGNORE)
+        links = [d for d in dirnames if (Path(dirpath) / d).is_symlink()]
+        for name in sorted(filenames) + links:
+            p = Path(dirpath) / name
+            rel = p.relative_to(path).as_posix()
+            if name in IGNORE or rel == MARKER:
+                continue
+            out[rel] = f"リンク -> {os.readlink(p)}\n".encode() if p.is_symlink() else p.read_bytes()
+    return out
+
+
+def original_of(name, now):
+    """同梱の原本のうち、今の中身にいちばん近い版。中身を省いた大きなファイルは、ハッシュの文字列で持つ。"""
+    found = []
+    for base in sorted((ROOT / "originals").glob(name + "*")):
+        if base.is_dir() and base.name.split("@")[0] == name:
+            files = contents(base)
+            omitted = base.with_name(base.name + ".omitted.json")
+            if omitted.is_file():
+                files.update(json.loads(omitted.read_text(encoding="utf-8")))
+            found.append(files)
+    return min(found, key=lambda o: len(changed(o, now)), default=None)
+
+
+def changed(old, new):
+    def same(a, b):
+        if isinstance(a, str) and b is not None:
+            return a == hashlib.sha256(b).hexdigest()
+        return a == b
+    return [rel for rel in sorted(set(old) | set(new)) if not same(old.get(rel), new.get(rel))]
+
+
+def print_changes(old, new, names, stat_only):
+    """oldからnewへの変化を出す。names は見出しに使う（前の呼び名, 後の呼び名）。"""
+    for rel in changed(old, new):
+        before, after = old.get(rel), new.get(rel)
+        print(f"    {'追加' if before is None else '削除' if after is None else '変更'} {rel}")
+        if stat_only:
+            continue
+        try:
+            if isinstance(before, str):
+                raise ValueError
+            texts = [(x or b"").decode("utf-8").splitlines() for x in (before, after)]
+        except ValueError:
+            print("    （バイナリか、原本の中身を同梱していないファイル）")
+            continue
+        print("\n".join(difflib.unified_diff(*texts, f"{names[0]}/{rel}", f"{names[1]}/{rel}", lineterm="", n=2)))
+
+
+def show_edits(a, now, stat_only):
+    """「要確認」の物について、何が記録と違うのかを出す。"""
+    if a["kind"] == "other" or not os.path.isdir(a["path"]):
+        print(f"    skillのフォルダではない（{'リンク切れ -> ' + os.readlink(a['path']) if a['kind'] == 'link' else 'ファイル'}）")
+        return
+    if a["kind"] == "link":
+        print(f"    リンク先: {os.path.realpath(a['path'])}")
+    original = None if marker_of(a["path"]) else original_of(a["name"], now)
+    if original is not None:
+        print("  編集された箇所（棚卸し時の原本 → 今）")
+        print_changes(original, now, ("原本", "今"), stat_only)
+    elif a.get("retiring"):
+        print("  原本が手元に無く、編集箇所を絞れない。今の中身をすべて出す")
+        print_changes({}, now, ("なし", "今"), stat_only)
+    elif marker_of(a["path"]) and marker_of(a["path"])["digest"] == digest(a["files"]):
+        print("  このリポジトリが入れたあとに編集されている。下の差分が、編集された箇所に当たる")
+    else:
+        print("  元の版が手元に無いので、下の差分には編集された箇所と版の違いが混ざる")
+
+
 def cmd_diff(manifest, args):
-    changed = False
+    different = False
     for a in plan(manifest, args):
         if a["op"] in ("ok", "alias"):
             continue
-        changed = True
-        print(f"\n=== [{a['target']['id']}] {a['path']}: {LABEL[a['op']]}")
+        different = True
+        print(f"\n=== [{a['target']['id']}] {a['path']}: {label(a)}")
+        if a["op"] == "blocked":
+            print(f"    {a['why']}")
+            continue
+        now = contents(os.path.realpath(a["path"]))
+        if a["op"] == "conflict":
+            show_edits(a, now, args.stat)
         if a.get("retiring"):
-            print(f"    {a['replaced_by']} に置き換える。{a['reason']}")
+            if a["op"] == "retire":
+                print("    中身は棚卸し時の記録と同じ（編集なし）")
+            print(f"    外す予定の物。代わりは {a['replaced_by']}。{a['reason']}")
             continue
         if a["form"] == "link":
             print(f"    リンク: {os.readlink(a['path']) if a['kind'] == 'link' else a['kind']} -> {a['link']}")
         if a["kind"] == "absent":
             print(f"    新規 {len(a['files'])}ファイル")
             continue
-        old = read_tree(os.path.realpath(a["path"])) if os.path.isdir(a["path"]) else {}
-        for rel in sorted(set(old) | set(a["files"])):
-            before, after = old.get(rel, (b"", False)), a["files"].get(rel, (b"", False))
-            if before == after:
-                continue
-            state = "追加" if rel not in old else "削除" if rel not in a["files"] else "変更"
-            print(f"    {state} {rel}")
-            if args.stat or state != "変更":
-                continue
-            try:
-                lines = difflib.unified_diff(before[0].decode().splitlines(), after[0].decode().splitlines(),
-                                             f"今/{rel}", f"新/{rel}", lineterm="", n=2)
-                print("\n".join(lines))
-            except UnicodeDecodeError:
-                print("    （バイナリ）")
-    if not changed:
+        print("  置き換えると変わる箇所（今 → 新）")
+        print_changes(now, {k: v[0] for k, v in a["files"].items() if k != MARKER}, ("今", "新"), args.stat)
+    if not different:
         print("差分なし")
     return 0
+
+
+# ---------------------------------------------------------------- 状態の記録と移動
+
+def scan(path):
+    """リンクをたどらずに {相対パス: [種類, 権限, ハッシュかリンク先]} にする。読めない物があれば例外で止まる。"""
+    path = str(path)
+    out = {}
+
+    def add(p, rel):
+        st = os.lstat(p)
+        mode = stat.S_IMODE(st.st_mode)
+        if stat.S_ISLNK(st.st_mode):
+            out[rel] = ["link", None, os.readlink(p)]
+        elif stat.S_ISREG(st.st_mode):
+            h = hashlib.sha256()
+            with open(p, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            out[rel] = ["file", mode, h.hexdigest()]
+        elif stat.S_ISDIR(st.st_mode):
+            out[rel] = ["dir", mode, None]
+            for name in sorted(os.listdir(p)):
+                if name != ".DS_Store":
+                    add(os.path.join(p, name), name if rel == "." else f"{rel}/{name}")
+        else:
+            raise Fail(f"ファイル、フォルダ、リンクのどれでもない: {p}")
+
+    if os.path.lexists(path):
+        add(path, ".")
+    return out
+
+
+def fingerprint(path):
+    found = scan(path)
+    return hashlib.sha256(json.dumps(found, sort_keys=True).encode()).hexdigest() if found else None
+
+
+def write_json(path, data):
+    """別名で書き切ってから置き換える。途中で止まっても、前の内容が残る。"""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def discard(path):
+    if os.path.isdir(path) and not os.path.islink(path):
+        shutil.rmtree(path)
+    elif os.path.lexists(path):
+        os.unlink(path)
+
+
+def part_of(dst, stamp):
+    return Path(dst).with_name(f".{Path(dst).name}.{stamp}.part")
+
+
+def move(src, dst, stamp):
+    """dstに書きかけが見えないように移す。別のファイルシステムへは、隣に写して照合してから名前を変える。"""
+    if os.path.lexists(dst):
+        raise Fail(f"移す先に別の物がある: {dst}")
+    try:
+        os.rename(src, dst)
+        return
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+    part = part_of(dst, stamp)
+    discard(part)
+    try:
+        if os.path.isdir(src) and not os.path.islink(src):
+            shutil.copytree(src, part, symlinks=True)
+        else:
+            shutil.copy2(src, part, follow_symlinks=False)
+        if fingerprint(src) != fingerprint(part):
+            raise Fail(f"写した中身が元と違う: {src}")
+        os.rename(part, dst)
+    except BaseException:
+        discard(part)
+        raise
+    discard(src)
 
 
 def state_dir():
     return Path(expand("~/.local/state")) / MANAGED_BY
 
 
+# ---------------------------------------------------------------- 丸ごとの保存
+
+def survey(manifest):
+    """applyが見る導入先すべての今の状態。(導入先の一覧, {HOMEからの相対パス: scanの値})"""
+    home = os.environ["HOME"]
+    places, files = [], {}
+    for t in targets(manifest, argparse.Namespace(target=[])):
+        rel = os.path.relpath(t["path"], home)
+        place = dict(id=t["id"], path=rel, exists=os.path.isdir(t["path"]))
+        if os.path.islink(t["path"]):
+            place["link"] = os.readlink(t["path"])
+        places.append(place)
+        if t["alias_of"]:
+            place["same_as"] = os.path.relpath(t["alias_of"], home)
+            if "link" in place:
+                files[rel] = ["link", None, place["link"]]
+            continue
+        for sub, v in scan(os.path.realpath(t["path"])).items():
+            files[rel if sub == "." else f"{rel}/{sub}"] = v
+    return places, files
+
+
+def real_source(rel, places):
+    """保存する物の実際の場所。導入先そのものがリンクのときは、その先を読む。"""
+    home = Path(os.environ["HOME"])
+    for p in places:
+        if "same_as" not in p and (rel == p["path"] or rel.startswith(p["path"] + "/")):
+            return os.path.realpath(home / p["path"]) + rel[len(p["path"]):]
+    return str(home / rel)
+
+
+def write_archive(archive, places, files):
+    with tarfile.open(archive, "w:gz", format=tarfile.PAX_FORMAT) as tar:
+        for rel in sorted(files):
+            source = real_source(rel, places)
+            info = tar.gettarinfo(source, arcname=rel)
+            if info.islnk():  # ハードリンクも、それぞれ単独で取り出せるように中身で残す
+                info.type, info.linkname, info.size = tarfile.REGTYPE, "", os.lstat(source).st_size
+            if info.isreg():
+                with open(source, "rb") as f:
+                    tar.addfile(info, f)
+            else:
+                tar.addfile(info)
+
+
+def read_archive(archive):
+    out = {}
+    with tarfile.open(archive, "r:gz") as tar:
+        for m in tar:
+            if m.issym():
+                out[m.name] = ["link", None, m.linkname]
+            elif m.isdir():
+                out[m.name] = ["dir", stat.S_IMODE(m.mode), None]
+            else:
+                h, f = hashlib.sha256(), tar.extractfile(m)
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+                out[m.name] = ["file", stat.S_IMODE(m.mode), h.hexdigest()]
+    return out
+
+
+def differences(before, after):
+    return [(("無い" if k not in after else "増えた" if k not in before else "違う"), k)
+            for k in sorted(set(before) | set(after)) if before.get(k) != after.get(k)]
+
+
+def cmd_backup(manifest, args):
+    out = Path(os.path.realpath(args.out))
+    places, files = survey(manifest)
+    for p in places:
+        real = Path(os.path.realpath(Path(os.environ["HOME"]) / p["path"]))
+        if real == out or real in out.parents:
+            raise Fail(f"保存先が導入先の中にある: {out}")
+    if os.path.lexists(out):
+        raise Fail(f"保存先がもうある: {out}")
+    part = out.with_name(out.name + ".partial")
+    discard(part)
+    part.mkdir(parents=True)
+    try:
+        write_archive(part / "skills.tar.gz", places, files)
+        wrong = differences(files, read_archive(part / "skills.tar.gz"))
+        if wrong:
+            raise Fail("保存した中身が元と違う: " + "、".join(f"{k}（{w}）" for w, k in wrong[:10]))
+        if survey(manifest) != (places, files):
+            raise Fail("保存している間に導入先が変わった。ほかの作業を止めて、もう一度行う")
+        write_json(part / "LISTING.json", dict(places=places, files=files))
+        os.rename(part, out)
+    except BaseException as e:
+        shutil.rmtree(part, ignore_errors=True)
+        if isinstance(e, (OSError, tarfile.TarError)):
+            raise Fail(f"保存できなかった: {e}")
+        raise
+    for p in places:
+        note = f"{p['same_as']} と同じ場所" if "same_as" in p else "まだ無い" if not p["exists"] else \
+            f"{sum(k.startswith(p['path'] + '/') and '/' not in k[len(p['path']) + 1:] for k in files)}件"
+        print(f"  ~/{p['path']}  {note}")
+    print(f"\n{len(files)}項目を保存し、元と一致することを確かめた: {out}")
+    return 0
+
+
+def against_backup(manifest, saved):
+    """保存が壊れていないかを確かめたうえで、今の導入先との違いを返す。"""
+    saved = Path(saved)
+    try:
+        listing = json.loads((saved / "LISTING.json").read_text(encoding="utf-8"))
+        broken = differences(listing["files"], read_archive(saved / "skills.tar.gz"))
+    except (OSError, ValueError, KeyError, EOFError, tarfile.TarError) as e:
+        raise Fail(f"保存を読めない: {saved}（{e}）")
+    if broken:
+        raise Fail(f"保存の中身が一覧と合わない: {broken[0][1]} など{len(broken)}件")
+    places, files = survey(manifest)
+    out = differences(listing["files"], files)
+    out += differences({p["path"]: p for p in listing["places"]}, {p["path"]: p for p in places})
+    return sorted(set(out), key=lambda d: d[1])
+
+
+def cmd_compare(manifest, args):
+    found = against_backup(manifest, args.saved)
+    places = sorted((p["path"] for p in survey(manifest)[0]), key=len, reverse=True)
+    groups = {}
+    for w, k in found:  # ファイルごとに並べると多すぎるので、skillごとにまとめる
+        place = next((p for p in places if k.startswith(p + "/")), None)
+        name = f"{place}/{k[len(place) + 1:].split('/')[0]}" if place else k
+        groups.setdefault(name, []).append(w)
+    for name, kinds in sorted(groups.items()):
+        print(f"  {'・'.join(sorted(set(kinds)))}  ~/{name}  {len(kinds)}項目")
+    print(f"保存したときと違う場所が{len(groups)}か所ある" if found else "導入先は、保存したときと同じ")
+    return 1 if found else 0
+
+
+# ---------------------------------------------------------------- 適用と復元
+
+def missing_parents(path):
+    out = []
+    p = Path(path).parent
+    while not os.path.lexists(p):
+        out.append(str(p))
+        p = p.parent
+    return out
+
+
+def prepare(todo, backup):
+    """入れる物をすべて作り、元の状態を台帳に書く。ここではまだ導入先に触らない。"""
+    entries, made = [], []
+    for i, a in enumerate(todo):
+        staged = backup / "staging" / str(i)
+        if a["op"] != "retire":
+            staged.parent.mkdir(exist_ok=True)
+            if a["form"] == "link":
+                os.symlink(a["link"], staged)
+            else:
+                write_tree(a["files"], staged)
+        before = fingerprint(a["path"])
+        entries.append(dict(path=str(a["path"]), op=a["op"], state="planned", before=before, after=fingerprint(staged),
+                            saved=f"items/{i}-{a['name']}" if before else None))
+        made += [d for d in missing_parents(a["path"]) if d not in made]
+    (backup / "items").mkdir()
+    journal = dict(version=2, made_dirs=made, entries=entries)
+    write_json(backup / "journal.json", journal)
+    return journal
+
+
 def cmd_apply(manifest, args):
+    if args.backup:
+        found = against_backup(manifest, args.backup)
+        if found:
+            raise Fail(f"保存したときから導入先が変わっている（{found[0][1]} など{len(found)}件）。backupからやり直す")
+        print("保存と今の導入先が一致している")
     actions = plan(manifest, args)
     show(actions, verbose=False)
-    conflicts = [a for a in actions if a["op"] == "conflict"]
-    if args.force_known_name:
-        for a in conflicts:
-            a["op"] = "retire" if a.get("retiring") else "update"
-        conflicts = []
+    lost = sorted({a["name"] for a in actions if a.get("no_source")})
+    if lost:
+        raise Fail(f"{', '.join(lost)}: 実体が {hub_path(manifest)} に無い。--target に agents も加える")
     todo = [a for a in actions if a["op"] in ("add", "update", "retire")]
     if args.dry_run:
+        partial = show_untouched(actions, "このまま適用すると一部だけになる。" if todo else "適用できる物は無い。")
         print("\ndry-run: 何も変更していない")
-        return 3 if conflicts else 0
+        return 3 if partial else 0
     if not todo:
+        partial = show_untouched(actions, "適用できる物は無い。")
         print("\n変更なし")
-        return 3 if conflicts else 0
+        return 3 if partial else 0
     # リンク先が先にできるよう、実体のコピー、リンク、撤去の順に行う
     todo.sort(key=lambda a: (a["op"] == "retire", a.get("form") == "link"))
-    if any(a.get("form") == "link" for a in todo):
-        hub = hub_path(manifest)
-        planned = {a["name"] for a in todo if a["target"]["id"] == "agents" and a["op"] != "retire"}
-        for a in todo:
-            if a.get("form") == "link" and a["name"] not in planned and not (hub / a["name"] / "SKILL.md").is_file():
-                raise Fail(f"{a['name']}: 実体が {hub} に無い。--target に agents も加える")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
     backup = state_dir() / "backups" / stamp
-    backup.mkdir(parents=True)
-    journal = []
-
-    def record():
-        with open(backup / "journal.json", "w", encoding="utf-8") as f:
-            json.dump(journal, f, ensure_ascii=False, indent=2)
-
     try:
-        for i, a in enumerate(todo):
-            path = Path(a["path"])
+        backup.mkdir(parents=True)
+        journal = prepare(todo, backup)
+    except BaseException as e:
+        shutil.rmtree(backup, ignore_errors=True)
+        if isinstance(e, OSError):
+            raise Fail(f"準備の途中で止まった。導入先は何も変えていない: {e}")
+        raise
+    done = 0
+    try:
+        for i, e in enumerate(journal["entries"]):
+            path = Path(e["path"])
             path.parent.mkdir(parents=True, exist_ok=True)
-            staged = None
-            if a["op"] != "retire":
-                staged = backup / "staging" / str(i)
-                staged.parent.mkdir(exist_ok=True)
-                if a["form"] == "link":
-                    os.symlink(a["link"], staged)
-                else:
-                    write_tree(a["files"], staged)
-            entry = dict(path=str(path), saved=None, op=a["op"])
-            if os.path.lexists(path):
-                entry["saved"] = f"items/{i}-{a['name']}"
-                (backup / "items").mkdir(exist_ok=True)
-            journal.append(entry)
-            record()
-            if entry["saved"]:
-                shutil.move(str(path), str(backup / entry["saved"]))
-            if staged is not None:
-                shutil.move(str(staged), str(path))
-    except BaseException:
-        print(f"\n途中で失敗した。戻す: python3 install.py restore {stamp}", file=sys.stderr)
+            if e["saved"]:
+                move(path, backup / e["saved"], stamp)
+            if e["op"] != "retire":
+                move(backup / "staging" / str(i), path, stamp)
+            done += 1
+            e["state"] = "done"
+            write_json(backup / "journal.json", journal)
+    except BaseException as e:
+        sys.stdout.flush()
+        print(f"\n途中で止まった。{len(todo)}件のうち{done}件まで適用している。戻す: python3 install.py restore {stamp}", file=sys.stderr)
+        if isinstance(e, OSError):
+            raise Fail(str(e))
         raise
     shutil.rmtree(backup / "staging", ignore_errors=True)
+    partial = show_untouched(actions, "一部だけ適用した。")
     print(f"\n{len(todo)}件を適用した。退避ID: {stamp}\n戻すとき: python3 install.py restore {stamp}")
-    return 3 if conflicts else 0
+    return 3 if partial else 0
+
+
+def load_journal(backup):
+    try:
+        data = json.loads((backup / "journal.json").read_text(encoding="utf-8"))
+    except ValueError:
+        raise Fail(f"台帳を読めない: {backup / 'journal.json'}。退避した物は {backup / 'items'} にある")
+    if isinstance(data, list):  # 最初の版の台帳。中断すると作業中の1件だけが末尾に載り、stagingが残る
+        cut = len(data) - 1 if (backup / "staging").exists() else len(data)
+        data = dict(version=1, made_dirs=[], entries=[dict(e, state="planned" if i >= cut else "done") for i, e in enumerate(data)])
+    return data
+
+
+def restore_one(backup, i, e):
+    """元に戻せたらNone、戻せなければ理由を返す。戻せないときは、今ある物に触らない。"""
+    path, staged = Path(e["path"]), backup / "staging" / str(i)
+    discard(part_of(path, backup.name))
+    now = fingerprint(path)
+    placed = e["state"] == "done" or not os.path.lexists(staged) or now == e.get("after")
+    if e["saved"]:
+        if now is not None and now == e.get("before"):
+            return None  # 動かす前に止まったか、もう元に戻っている
+        saved = backup / e["saved"]
+        discard(part_of(saved, backup.name))
+        kept = fingerprint(saved)
+        if kept is None:
+            if e["state"] == "planned" and now is not None and (e["op"] == "retire" or not placed):
+                return None  # 動かす前に止まり、そのあとで手直しされた物
+            return f"退避した物が無い: {saved}"
+        if e.get("before") and kept != e["before"]:
+            return f"退避した物の中身が、退避したときの記録と違う: {saved}"
+    elif now is None or not placed:
+        return None
+    aside = None
+    if now is not None:
+        n, aside = 1, backup / "undone" / str(i)
+        aside.parent.mkdir(exist_ok=True)
+        while os.path.lexists(aside):
+            n += 1
+            aside = backup / "undone" / f"{i}-{n}"
+        move(path, aside, backup.name)
+    if e["saved"]:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            move(saved, path, backup.name)
+        except BaseException:
+            if aside is not None and not os.path.lexists(path):
+                move(aside, path, backup.name)
+            raise
+    return None
 
 
 def cmd_restore(manifest, args):
@@ -427,24 +861,46 @@ def cmd_restore(manifest, args):
         raise Fail(f"退避が見つからない: {args.id}")
     if (backup / "restored").exists():
         raise Fail("この退避はもう戻した")
-    with open(backup / "journal.json", encoding="utf-8") as f:
-        journal = json.load(f)
+    journal = load_journal(backup)
     later = [p.name for p in sorted((state_dir() / "backups").iterdir())
              if p.name > args.id and not (p / "restored").exists() and (p / "journal.json").is_file()]
     if later:
         raise Fail(f"新しいapplyから順に戻す: {', '.join(reversed(later))}")
-    for i, e in reversed(list(enumerate(journal))):
-        saved = backup / e["saved"] if e["saved"] else None
-        if saved is not None and not os.path.lexists(saved):
-            continue  # 退避する前に止まった項目。元の物がそのまま残っている
-        if os.path.lexists(e["path"]):
-            (backup / "undone").mkdir(exist_ok=True)
-            shutil.move(e["path"], str(backup / "undone" / str(i)))
-        if saved is not None:
-            shutil.move(str(saved), e["path"])
-    (backup / "restored").write_text("")
-    print(f"{len(journal)}件を元に戻した。取り外した物は {backup / 'undone'} にある")
-    return 0
+    entries, left = journal["entries"], []
+    for i, e in reversed(list(enumerate(entries))):
+        if e.get("restored"):
+            continue
+        try:
+            reason = restore_one(backup, i, e)
+        except (OSError, Fail) as err:
+            reason = str(err)
+        if reason:
+            left.append((e["path"], reason))
+            continue
+        e["restored"] = True
+        try:
+            write_json(backup / "journal.json", journal)
+        except OSError:
+            pass  # 容量不足でも復元は続ける。記録が無くても、次は中身を見て判断できる
+    print(f"{len(entries)}件のうち{len(entries) - len(left)}件が元の状態になった")
+    if (backup / "undone").is_dir():
+        print(f"取り外した物は {backup / 'undone'} にある")
+    if left:
+        print(f"\n戻せなかった物が{len(left)}件ある。今ある物には触っていない:")
+        for path, reason in left:
+            print(f"  未復元  {path}\n          {reason}")
+        if not args.accept_missing:
+            print(f"\n退避した物を上の場所に戻してから、もう一度: python3 install.py restore {args.id}\n"
+                  "見つからず、このまま終わりにするなら --accept-missing を付ける")
+            return 3
+    for d in sorted(journal["made_dirs"], key=len, reverse=True):
+        try:
+            os.rmdir(d)
+        except OSError:
+            pass  # ほかの物が入っているので残す
+    shutil.rmtree(backup / "staging", ignore_errors=True)
+    write_json(backup / "restored", dict(unrestored=[path for path, _ in left]))
+    return 3 if left else 0
 
 
 def git(*cmd, cwd=ROOT):
@@ -515,6 +971,8 @@ def cmd_build(manifest, args):
         shutil.copy2(ROOT / f, out / f)
     for d in ("tools", "docs"):
         shutil.copytree(ROOT / d, out / d, ignore=shutil.ignore_patterns(*IGNORE))
+    if args.originals:
+        shutil.copytree(args.originals, out / "originals", ignore=shutil.ignore_patterns(*IGNORE))
     print(f"{len(rendered)}件を {out} に作った")
     return 0
 
@@ -531,17 +989,24 @@ def main():
         sub.add_parser(name, parents=[common])
     p = sub.add_parser("diff", parents=[common])
     p.add_argument("--stat", action="store_true", help="ファイル名だけを出す")
+    p = sub.add_parser("backup", parents=[common])
+    p.add_argument("out")
+    p = sub.add_parser("compare", parents=[common])
+    p.add_argument("saved")
     p = sub.add_parser("apply", parents=[common])
     p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--backup", metavar="保存先", help="backupの保存が今の導入先と一致しなければ、何もせず止まる")
     p.add_argument("--force-known-name", action="store_true", help="「要確認」の物も退避して置き換える")
     p = sub.add_parser("restore", parents=[common])
     p.add_argument("id")
+    p.add_argument("--accept-missing", action="store_true", help="戻せない物が残ったまま、この退避を終わりにする")
     p = sub.add_parser("build", parents=[common])
     p.add_argument("out")
+    p.add_argument("--originals", metavar="フォルダ", help="棚卸し時の原本。diffが編集箇所を出すのに使う")
     args = parser.parse_args()
     try:
         return globals()["cmd_" + args.command](load_manifest(), args)
-    except Fail as e:
+    except (Fail, OSError) as e:
         print(f"エラー: {e}", file=sys.stderr)
         return 2
 

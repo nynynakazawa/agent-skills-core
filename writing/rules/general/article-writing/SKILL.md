@@ -7,7 +7,7 @@ description: 記事、本、エッセイ、note、技術ブログなど、人に
 
 日本語・英語の記事、本、説明文を、AI臭くなく、不自然な単語や言い回しを使わずに書くためのスキル。
 
-日本語で書くときは、先に [references/japanese-natural-style.md](references/japanese-natural-style.md) を読む。旧スキル `japanese-natural-writing` の全文で、技術説明の追加原則、SNSエッセイ調の10項目、一本のストーリーにする11項目はそちらにしかない。
+日本語で書くときは、先に [references/japanese-natural-style.md](references/japanese-natural-style.md) を読む。旧スキル `japanese-natural-writing` の文体の原則と例を移したもので、技術説明の追加原則、SNSエッセイ調の10項目、一本のストーリーにする11項目はそちらにしかない。
 
 さらに詳しい原則と書き換え例は、Bindery vaultの `文体/` フォルダ（01〜03, 11〜13, 21〜23, 31〜33）にある。Binderyを使える環境では、該当ノートを検索して読む。使えない環境では、読めなかったことを報告して、このスキルの範囲で書く。
 

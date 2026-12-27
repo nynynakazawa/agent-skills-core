@@ -2,7 +2,7 @@
 
 文章系とデザイン系のskillを1か所で管理し、Claude Code、Codex、Museの全導入先へ同じ内容で入れるリポジトリ。
 
-自作のskillはこのリポジトリに直接置く。他者のskillはGitのsubmoduleで大元を参照し、コミットを固定する。由来、ライセンス、評価、導入先は [manifest.json](manifest.json) にまとめてある。
+自作のskillと `japanese-writing` は、このリポジトリに直接置く。`japanese-writing` は公開リポジトリ [nynynakazawa/anti-slop-writing](https://github.com/nynynakazawa/anti-slop-writing)（MIT）の版に、ほかのskillとの分担を書き足したものである。他者のskillはGitのsubmoduleで大元を参照し、コミットを固定する。由来、ライセンス、評価、導入先は [manifest.json](manifest.json) にまとめてある。
 
 ## 枝分かれ
 
@@ -21,7 +21,7 @@ design/                      デザイン系
    └─ make-interfaces-feel-better   大元  jakubkrehel/make-interfaces-feel-better
 writing/                     文章系
 ├─ japanese/                 日本語系
-│  └─ japanese-writing              自作  語句、記号、表記
+│  └─ japanese-writing              公開版あり  nynynakazawa/anti-slop-writing を手直し
 ├─ english/                  英語系
 │  └─ humanizer                     大元  blader/humanizer
 └─ rules/                    文章生成ルール系
@@ -34,7 +34,7 @@ writing/                     文章系
 
 ## 使い方
 
-Python 3.8以上とGitだけで動く。
+Python 3.8以上とGitで動く。`tools/list_skills.py` は `claude` と `codex` も使う。
 
 ```bash
 python3 install.py fetch             # submoduleを固定した版で取る（最初と、版を変えたとき）
@@ -44,9 +44,11 @@ python3 install.py diff --stat       # 変わるファイル。--statを外す�
 python3 install.py apply --dry-run   # 変更の予定だけ
 python3 install.py apply             # 適用
 python3 install.py restore <退避ID>  # 適用前に戻す
+python3 install.py backup <保存先>   # 導入先を丸ごと保存し、元と照合する
+python3 install.py compare <保存先>  # その保存と今の導入先を比べる
 ```
 
-同じ内容で何度 `apply` しても、2回目からは何も変わらない。
+同じ内容で何度 `apply` しても、2回目からは何も変わらない。終了コードは、0が完了、1が差分や問題あり、2がエラーで停止、3が「一部だけ済み、触っていない物が残っている」を表す。
 
 一部だけを入れるときは `--category writing/japanese`、`--skill humanizer`、`--target codex` で絞る。`--category` を付けたときは、撤去を行わない。
 
@@ -68,7 +70,10 @@ Codexは `~/.agents/skills` と `~/.codex/skills` の両方を読む。両方に
 ## 消えないようにしていること
 
 - 置き換える物と外す物は、`~/.local/state/writing-design-skills/backups/<退避ID>/` に移す。削除はしない。
-- 中身が棚卸し時の記録（`known-digests.json`）にも、このリポジトリが入れた記録にも一致しない物は、「要確認」として触らない。手元で直したskillを上書きしないためである。中身を確かめたうえで置き換えるなら `--force-known-name` を付ける。
+- 適用は、入れる物をすべて用意し、元の状態を台帳に書いてから始める。台帳は別名で書き切ってから置き換えるので、途中で止まっても `restore` で戻せる。
+- `restore` は、退避した物が無い、または中身が変わっていると、その場所を「未復元」と示して終了コード3で終わる。退避した物を戻せば、同じコマンドで続きができる。
+- 中身が棚卸し時の記録（`known-digests.json`）にも、このリポジトリが入れた記録にも一致しない物は、「要確認」として触らない。その実体へのリンクも、新しくは張らない（「保留」）。ほかの物は適用するので、残った物の一覧を最後に出す。
+- 「要確認」の物は `diff --skill <名前>` で中身を確かめる。置き換えるなら `apply --skill <名前> --force-known-name` を使う。`--dry-run` を付けると、強制で置き換える物が「強制更新」「強制撤去」と出る。`--skill` を付けないと、「要確認」の全部が対象になる。
 - manifestに名前が無いskillには触らない。
 
 ## 一覧に出るか確かめる
@@ -78,6 +83,10 @@ python3 -I tools/list_skills.py
 ```
 
 ClaudeとCodexの構成ごとに、起動時の一覧に各skillが1回ずつ出るかを調べる。VMへ入れる手順は [docs/vm-install.md](docs/vm-install.md) にある。
+
+## impeccableの通信
+
+`impeccable` は、最初に使ったときに本体のプログラムをGitHubから取る。環境変数では止まらない。先に置いて避ける方法は [docs/impeccable-network.md](docs/impeccable-network.md) にある。
 
 ## 大元の版を上げる
 
@@ -94,7 +103,15 @@ ClaudeとCodexの構成ごとに、起動時の一覧に各skillが1回ずつ出
 python3 -I tools/usage_report.py
 ```
 
-skillの一覧に名前が載っただけの回数と、実際に使われた回数を分けて出す。
+skillの一覧に名前が載っただけのログと、使った記録があるログを分けて数える。数え方と、数えられない形は、スクリプトの先頭に書いてある。
+
+## 配布物を作る
+
+```bash
+python3 install.py build <出力先> --originals <棚卸し時の原本のフォルダ>
+```
+
+`--originals` は省ける。付けると、配布物の `diff` が、手直しされた箇所を原本との差分で出せる。
 
 ## ライセンス
 

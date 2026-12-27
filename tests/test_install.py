@@ -2,6 +2,10 @@
 
   python3 -m unittest discover -s tests
 """
+import contextlib
+import errno
+import importlib.util
+import io
 import json
 import os
 import shutil
@@ -10,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
 MANIFEST = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
@@ -128,6 +133,262 @@ class InstallTest(unittest.TestCase):
         self.run_cli("status")  # リポジトリから見ても一致する
         (out / "dist/humanizer/SKILL.md").write_text("壊れた")
         self.run_cli("verify", root=out, code=1)
+
+    # ------------------------------------------------ 失敗したときの動き
+
+    def load(self):
+        """途中で失敗させる試験用に、同じプロセスで動かす。"""
+        spec = importlib.util.spec_from_file_location("install_under_test", ROOT / "install.py")
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        self.enterContext_(mock.patch.dict(os.environ, HOME=str(self.home)))
+        return m
+
+    def enterContext_(self, cm):  # unittest.enterContextはPython 3.11から
+        cm.__enter__()
+        self.addCleanup(cm.__exit__, None, None, None)
+
+    def inside(self, m, *argv):
+        out = io.StringIO()
+        with mock.patch.object(sys, "argv", ["install.py", *argv]), contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = m.main()
+        return code, out.getvalue()
+
+    def edited(self, rel, text="手直しした物\n"):
+        return self.put(rel, "---\nname: x\ndescription: y\n---\n" + text)
+
+    def make_known(self, m, *names):
+        """試験用の中身を、棚卸し済みの物として扱わせる。"""
+        known = m.known_digests()
+        for rel in names:
+            known.setdefault(Path(rel).name, []).append(m.digest(m.read_tree(self.home / rel), modes=False))
+        self.enterContext_(mock.patch.object(m, "known_digests", lambda: known))
+
+    def backup_id(self):
+        return max(p.name for p in (self.home / ".local/state/writing-design-skills/backups").iterdir())
+
+    def test_restore_reports_missing_item_and_can_retry(self):
+        m = self.load()
+        for n in ("stop-slop", "writing-guidelines"):
+            self.put(".claude/skills/" + n)
+        self.make_known(m, ".claude/skills/stop-slop", ".claude/skills/writing-guidelines")
+        before = snapshot(self.home / ".claude")
+        self.assertEqual(self.inside(m, "apply", "--skill", "stop-slop", "--skill", "writing-guidelines")[0], 0)
+        ident = self.backup_id()
+        backup = self.home / ".local/state/writing-design-skills/backups" / ident
+        item = next(p for p in (backup / "items").iterdir() if p.name.endswith("stop-slop"))
+        item.rename(self.home / "elsewhere")
+        code, out = self.inside(m, "restore", ident)
+        self.assertEqual(code, 3, out)
+        self.assertIn(str(self.home / ".claude/skills/stop-slop"), out)
+        self.assertIn("2件のうち1件", out)
+        self.assertFalse((backup / "restored").exists())
+        self.assertTrue((self.home / ".claude/skills/writing-guidelines/SKILL.md").is_file())
+        # 中身が違う物を戻しても、成功とは言わない
+        item.mkdir()
+        (item / "SKILL.md").write_text("別の物")
+        self.assertEqual(self.inside(m, "restore", ident)[0], 3)
+        shutil.rmtree(item)
+        (self.home / "elsewhere").rename(item)
+        code, out = self.inside(m, "restore", ident)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(before, snapshot(self.home / ".claude"))
+        self.assertEqual(self.inside(m, "restore", ident)[0], 2)
+
+    def test_restore_can_be_closed_with_missing_item(self):
+        m = self.load()
+        self.put(".claude/skills/stop-slop")
+        self.make_known(m, ".claude/skills/stop-slop")
+        self.inside(m, "apply", "--skill", "stop-slop")
+        backup = self.home / ".local/state/writing-design-skills/backups" / self.backup_id()
+        shutil.rmtree(next((backup / "items").iterdir()))
+        self.assertEqual(self.inside(m, "restore", backup.name, "--accept-missing")[0], 3)
+        self.assertIn("stop-slop", (backup / "restored").read_text())
+
+    def test_restore_reads_first_journal_format(self):
+        backup = self.home / ".local/state/writing-design-skills/backups/20260101-000000-000000"
+        (backup / "items").mkdir(parents=True)
+        (backup / "items/0-a").mkdir()
+        entries = [dict(path=str(self.home / ".claude/skills" / n), saved=f"items/{i}-{n}", op="retire") for i, n in enumerate("ab")]
+        (backup / "journal.json").write_text(json.dumps(entries))
+        self.assertIn("skills/b", self.run_cli("restore", backup.name, code=3))
+        self.assertTrue((self.home / ".claude/skills/a").is_dir())
+        (backup / "items/1-b").mkdir()
+        self.run_cli("restore", backup.name)
+        self.assertTrue((self.home / ".claude/skills/b").is_dir())
+
+    def test_every_interruption_point_can_be_restored(self):
+        """台帳の書き込みと移動を、1回目から順に1か所ずつ失敗させる。どこで止まっても元に戻る。"""
+        m = self.load()
+        self.put(".agents/skills/humanizer")
+        self.put(".claude/skills/stop-slop")
+        self.make_known(m, ".agents/skills/humanizer", ".claude/skills/stop-slop")
+        before = snapshot(self.home)
+        args = ("apply", "--skill", "humanizer", "--skill", "stop-slop", "--skill", "impeccable")
+        for owner, name in ((m.json, "dump"), (m.os, "rename"), (m.os, "replace"), (m.os, "fsync")):
+            real, n = getattr(owner, name), 0
+            while True:
+                n, calls = n + 1, []
+
+                def flaky(*a, **k):
+                    calls.append(1)
+                    if len(calls) == n:
+                        raise OSError(errno.ENOSPC, "No space left on device")
+                    return real(*a, **k)
+
+                with self.subTest(point=f"{name} {n}回目"):
+                    with mock.patch.object(owner, name, flaky):
+                        code, out = self.inside(m, *args)
+                    if len(calls) < n:
+                        self.assertEqual(code, 0, out)
+                    else:
+                        self.assertEqual(code, 2, out)
+                    root = self.home / ".local/state/writing-design-skills/backups"
+                    if any(root.iterdir()):
+                        code, out = self.inside(m, "restore", self.backup_id())
+                        self.assertEqual(code, 0, out)
+                    else:
+                        self.assertIn("何も変えていない", out)
+                    shutil.rmtree(self.home / ".local")
+                    self.assertEqual(before, snapshot(self.home))
+                if len(calls) < n:
+                    break
+            self.assertGreater(n, 3)
+
+    def test_move_across_filesystems(self):
+        m = self.load()
+        old = self.put(".claude/skills/stop-slop")
+        (old / "link").symlink_to("SKILL.md")
+        self.make_known(m, ".claude/skills/stop-slop")
+        before = snapshot(self.home / ".claude")
+        real = os.rename
+
+        def exdev(src, dst):
+            if Path(src).parent != Path(dst).parent:
+                raise OSError(errno.EXDEV, "Cross-device link")
+            real(src, dst)
+
+        with mock.patch.object(m.os, "rename", exdev):
+            self.assertEqual(self.inside(m, "apply")[0], 0)
+            self.assertEqual(self.inside(m, "status")[0], 0)
+            self.assertEqual(self.inside(m, "restore", self.backup_id())[0], 0)
+        self.assertEqual(before, snapshot(self.home / ".claude"))
+
+    def test_restore_removes_only_folders_it_made(self):
+        shutil.rmtree(self.home / ".agents")
+        self.run_cli("apply")
+        self.run_cli("restore", self.backup_id())
+        self.assertFalse((self.home / ".agents").exists())
+        self.assertTrue((self.home / ".claude/skills").is_dir())
+
+    # ------------------------------------------------ 要確認の物を広げない
+
+    def test_conflicting_source_is_not_published(self):
+        self.edited(".agents/skills/humanizer")
+        out = self.run_cli("apply", "--skill", "humanizer", "--dry-run", code=3)
+        self.assertIn("保留", out)
+        self.assertIn("変更なし", self.run_cli("apply", "--skill", "humanizer", code=3))
+        for d in (".claude", ".codex", ".codex-homes/c"):
+            self.assertFalse(os.path.lexists(self.home / d / "skills/humanizer"), d)
+        self.run_cli("apply", "--skill", "humanizer", "--target", "claude", code=3)
+        self.assertFalse(os.path.lexists(self.home / ".claude/skills/humanizer"))
+
+    def test_partial_apply_says_so(self):
+        self.edited(".agents/skills/humanizer")
+        for flags in (["--dry-run"], []):
+            out = self.run_cli("apply", *flags, code=3)
+            self.assertIn("一部だけ", out)
+            self.assertIn(str(self.home / ".agents/skills/humanizer"), out)
+        self.assertTrue((self.home / ".claude/skills/article-writing/SKILL.md").is_file())
+
+    def test_forced_plan_matches_what_happens(self):
+        self.edited(".agents/skills/humanizer")
+        self.edited(".claude/skills/writing-guidelines")
+        args = ("apply", "--force-known-name", "--skill", "humanizer", "--skill", "writing-guidelines")
+        dry = self.run_cli(*args, "--dry-run")
+        real = self.run_cli(*args)
+        self.assertNotIn("触らない", dry + real)
+        self.assertIn("強制更新  humanizer", dry)
+        self.assertIn("強制撤去  writing-guidelines", dry)
+        plan = lambda text: text.split("合計: ")[0]
+        self.assertEqual(plan(dry), plan(real))
+        self.assertFalse((self.home / ".claude/skills/writing-guidelines").exists())
+        self.assertTrue((self.home / ".claude/skills/humanizer/SKILL.md").is_file())
+
+    def test_diff_shows_edits(self):
+        self.edited(".claude/skills/writing-guidelines", "ここを手直しした\n")
+        self.assertIn("+ここを手直しした", self.run_cli("diff", "--skill", "writing-guidelines"))
+        # 原本があれば、編集した行だけを出す
+        originals = self.home / "originals"
+        (originals / "writing-guidelines").mkdir(parents=True)
+        (originals / "writing-guidelines/SKILL.md").write_text("---\nname: x\ndescription: y\n---\n")
+        out = self.home / "pkg"
+        self.run_cli("build", str(out), "--originals", str(originals))
+        text = self.run_cli("diff", "--skill", "writing-guidelines", root=out)
+        self.assertIn("+ここを手直しした", text)
+        self.assertNotIn("+name: x", text)
+
+    def test_target_filter_checks_source(self):
+        for flags in (["--dry-run"], []):
+            self.run_cli("apply", "--target", "codex", "--skill", "humanizer", *flags, code=2)
+        self.run_cli("apply")
+        self.run_cli("status", "--target", "codex", "--skill", "humanizer")
+        (self.home / ".agents/skills/humanizer").rename(self.home / "moved")
+        self.assertIn("無い", self.run_cli("status", "--target", "codex", "--skill", "humanizer", code=1))
+
+    # ------------------------------------------------ 丸ごとの保存
+
+    def test_backup_keeps_links_and_covers_every_target(self):
+        self.put(".claude-homes/other/skills/mine")
+        (self.home / ".claude/skills/broken").symlink_to("/nowhere/at/all")
+        (self.home / ".claude/skills/empty").mkdir()
+        nested = self.put(".codex/skills/nested/.git")
+        os.link(nested / "SKILL.md", nested / "hard")
+        saved = self.home / "saved"
+        self.run_cli("backup", str(saved))
+        listing = json.loads((saved / "LISTING.json").read_text())
+        self.assertEqual(listing["files"][".claude/skills/broken"], ["link", None, "/nowhere/at/all"])
+        self.assertEqual(listing["files"][".claude-homes/b/skills"][0], "link")
+        for rel in (".claude-homes/other/skills/mine/SKILL.md", ".claude/skills/empty", ".codex/skills/nested/.git/hard"):
+            self.assertIn(rel, listing["files"])
+        with self.subTest("applyが変える場所は、すべて保存した導入先の中にある"):
+            before = snapshot(self.home)
+            self.run_cli("apply", "--backup", str(saved))
+            journal = json.loads(next((self.home / ".local/state/writing-design-skills/backups").glob("*/journal.json")).read_text())
+            places = [str(self.home / p["path"]) for p in listing["places"]]
+            for e in journal["entries"]:
+                self.assertIn(str(Path(e["path"]).parent), places)
+            self.run_cli("compare", str(saved), code=1)
+            self.run_cli("apply", "--backup", str(saved), code=2)
+            self.run_cli("restore", self.backup_id())
+            self.run_cli("compare", str(saved))
+            shutil.rmtree(self.home / ".local")
+            self.assertEqual(before, snapshot(self.home))
+        with self.subTest("取り出すと、元と同じになる"):
+            out = self.home / "extracted"
+            out.mkdir()
+            subprocess.run(["tar", "-xzf", str(saved / "skills.tar.gz"), "-C", str(out)], check=True)
+            self.assertEqual(snapshot(out / ".codex/skills"), snapshot(self.home / ".codex/skills"))
+            self.assertEqual(os.readlink(out / ".claude/skills/broken"), "/nowhere/at/all")
+
+    def test_backup_stops_when_something_cannot_be_read(self):
+        locked = self.put(".codex/skills/locked") / "SKILL.md"
+        locked.chmod(0)
+        self.addCleanup(locked.chmod, 0o644)
+        if os.access(locked, os.R_OK):
+            self.skipTest("rootでは読めてしまう")
+        self.run_cli("backup", str(self.home / "saved"), code=2)
+        self.assertEqual([p.name for p in self.home.glob("saved*")], [])
+
+    def test_damaged_backup_is_rejected(self):
+        self.put(".codex/skills/mine")
+        saved = self.home / "saved"
+        self.run_cli("backup", str(saved))
+        listing = json.loads((saved / "LISTING.json").read_text())
+        listing["files"][".codex/skills/mine/lost"] = ["file", 0o644, "0"]
+        (saved / "LISTING.json").write_text(json.dumps(listing))
+        self.run_cli("apply", "--backup", str(saved), code=2)
+        self.assertFalse((self.home / ".codex/skills/humanizer").exists())
 
 
 if __name__ == "__main__":
