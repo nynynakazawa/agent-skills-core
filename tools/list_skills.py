@@ -100,12 +100,17 @@ def main():
     ap.add_argument("--overlay", metavar="フォルダ")
     args = ap.parse_args()
     args.skill, args.category = [], []
+    os.environ["PATH"] += os.pathsep + str(HOME / ".local/bin")  # SSHや定期実行では、PATHに入っていないことがある
     install = load_install()
     manifest = install.load_manifest(install.find_overlay(args.overlay))
     jobs = [(claude, p) for p in [HOME / ".claude", *sorted(HOME.glob(".claude-homes/*"))] if (p / "skills").is_dir()]
     jobs += [(codex, p) for p in [HOME / ".codex", *sorted(HOME.glob(".codex-homes/*"))] if (p / "skills").is_dir()]
-    jobs += [(agy, HOME / ".gemini")] if shutil.which("agy") else []
     code = 0
+    if shutil.which("agy"):
+        jobs.append((agy, HOME / ".gemini"))
+    elif (HOME / ".gemini/antigravity-cli").is_dir():
+        print("確認できず  agyの設定はあるが、コマンドが見つからない。PATHを確かめる")
+        code = 2
     with tempfile.TemporaryDirectory() as cwd, ThreadPoolExecutor(4) as ex:
         for (fn, home), fut in [(j, ex.submit(j[0], j[1], cwd)) for j in jobs]:
             try:
