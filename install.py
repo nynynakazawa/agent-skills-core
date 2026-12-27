@@ -513,7 +513,8 @@ def cmd_build(manifest, args):
         write_tree(files, out / "dist" / name)
     for f in ("install.py", "manifest.json", "known-digests.json", "README.md"):
         shutil.copy2(ROOT / f, out / f)
-    shutil.copytree(ROOT / "tools", out / "tools", ignore=shutil.ignore_patterns(*IGNORE))
+    for d in ("tools", "docs"):
+        shutil.copytree(ROOT / d, out / d, ignore=shutil.ignore_patterns(*IGNORE))
     print(f"{len(rendered)}件を {out} に作った")
     return 0
 

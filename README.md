@@ -71,6 +71,14 @@ Codexは `~/.agents/skills` と `~/.codex/skills` の両方を読む。両方に
 - 中身が棚卸し時の記録（`known-digests.json`）にも、このリポジトリが入れた記録にも一致しない物は、「要確認」として触らない。手元で直したskillを上書きしないためである。中身を確かめたうえで置き換えるなら `--force-known-name` を付ける。
 - manifestに名前が無いskillには触らない。
 
+## 一覧に出るか確かめる
+
+```bash
+python3 -I tools/list_skills.py
+```
+
+ClaudeとCodexの構成ごとに、起動時の一覧に各skillが1回ずつ出るかを調べる。VMへ入れる手順は [docs/vm-install.md](docs/vm-install.md) にある。
+
 ## 大元の版を上げる
 
 1. submoduleのフォルダで新しいコミットを取り、差分を読む。skillは指示文なので、知らない通信やコマンドが増えていないかを見る。
