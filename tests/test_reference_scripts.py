@@ -1,5 +1,6 @@
 """参考サイトを取るスクリプトの検査。自分のマシンの中だけで動くサーバーを相手にする。"""
 import http.server
+import os
 import shutil
 import subprocess
 import sys
@@ -7,6 +8,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent.parent / "design/workflow/reference-site-analysis/scripts"
 
@@ -89,6 +91,19 @@ class FetchTest(unittest.TestCase):
         self.listing(("img", "/a[1-2].jpg"), ("img", "/b.jpg"))
         self.run_script("fetch_assets.sh", "img", "list.tsv", code=3)
         self.assertEqual(self.seen, ["/a[1-2].jpg"])
+
+    def test_refusal_is_recorded_even_when_interrupted(self):
+        fake = self.work / "bin"
+        fake.mkdir()
+        (fake / "curl").write_text(f'#!/bin/bash\necho "${{!#}}" >> "{self.work}/calls"\necho 429\nkill -TERM "$PPID"\n')
+        (fake / "curl").chmod(0o755)
+        self.listing(("img", "/a"), ("img", "/b"))
+        with mock.patch.dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}"):
+            self.run_script("fetch_assets.sh", "img", "list.tsv", code=3)
+            (fake / "curl").write_text((fake / "curl").read_text().replace("echo 429", "echo 200"))
+            (self.work / "reference/.refused").unlink()
+            self.run_script("fetch_assets.sh", "img", "list.tsv", code=130)
+        self.assertEqual(len((self.work / "calls").read_text().splitlines()), 2)
 
     def test_temporary_file_does_not_hit_saved_one(self):
         self.replies = {"/a.part": (200, b"first"), "/a?z": (200, b"second")}

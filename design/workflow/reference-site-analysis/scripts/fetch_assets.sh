@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # list_assets.py の一覧から、指定した種類のファイルだけを取る。
 # 使い方: bash fetch_assets.sh <css|img|font|js。「css,img」のように並べてもよい> <一覧.tsv> [保存先(既定 reference/assets)]
-# 終了コード: 0=すべて取れた、1=取れないファイルがあった、3=相手に断られたので残りを取らずに止めた
+# 終了コード: 0=すべて取れた、1=取れないファイルがあった、3=相手に断られたので残りを取らずに止めた、130など=中断した
 # 保存先は host/path の形で、クエリは落とす。同じ名前になる別のURLには番号を足す。
 # どのURLをどこに保存したかは、保存先の隣の saved.tsv に「種類<TAB>URL<TAB>ファイル」で残す。取得済みのURLは取り直さない。
 # アクセス解析の配信元は取らない。
@@ -32,7 +32,8 @@ while IFS=$'\t' read -r kind url; do
   case "$result" in
     0) printf '%s\t%s\t%s\n' "$kind" "$url" "$dest" >> "$saved";;
     3) exit 3;;
-    *) failed=1;;
+    1) failed=1;;
+    *) exit "$result";;
   esac
   sleep 0.5
 done < <(awk -F'\t' -v t=",$kinds," 'index(t, ","$1",")' "$list" | sort -u)

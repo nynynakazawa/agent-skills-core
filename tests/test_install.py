@@ -295,6 +295,28 @@ class InstallTest(unittest.TestCase):
         self.assertIn("別の場所", out)
         self.assertEqual((other / "SKILL.md").read_text(), "無関係な物")
 
+    def test_restore_leaves_recreated_folder_alone(self):
+        self.run_cli("apply", "--skill", "humanizer")
+        (self.home / ".claude/skills").rename(self.home / "old-skills")
+        other = self.put(".claude/skills/humanizer", "無関係な物")
+        self.assertIn("作り直されている", self.run_cli("restore", self.backup_id(), code=3))
+        self.assertEqual((other / "SKILL.md").read_text(), "無関係な物")
+
+    def test_first_journal_format_leaves_unplaced_and_unreadable_items(self):
+        backup = self.home / ".local/state/writing-design-skills/backups/20260101-000000-000000"
+        (backup / "staging/2").mkdir(parents=True)
+        (backup / "items/1-good").mkdir(parents=True)
+        os.mkfifo(backup / "items/0-bad")
+        folder = self.home / ".claude/skills"
+        (backup / "journal.json").write_text(json.dumps([
+            dict(path=str(folder / "bad"), saved="items/0-bad", op="retire"),
+            dict(path=str(folder / "good"), saved="items/1-good", op="retire"),
+            dict(path=str(folder / "new"), saved=None, op="add")]))
+        other = self.put(".claude/skills/new", "無関係な物")
+        self.assertIn("skills/bad", self.run_cli("restore", backup.name, code=3))
+        self.assertTrue((folder / "good").is_dir())
+        self.assertEqual((other / "SKILL.md").read_text(), "無関係な物")
+
     def test_first_journal_format_survives_interrupted_restore(self):
         m = self.load()
         backup = self.home / ".local/state/writing-design-skills/backups/20260101-000000-000000"
@@ -392,10 +414,14 @@ class InstallTest(unittest.TestCase):
         (self.home / ".codex/skills").symlink_to(self.home / ".agents/skills")
         self.run_cli("apply", "--skill", "humanizer", "--target", "codex")
         self.assertTrue((self.home / ".codex/skills/humanizer/SKILL.md").is_file())
+        r = subprocess.run([sys.executable, str(ROOT / "install.py"), "apply", "--skill", "article-writing", "--target", "codex"],
+                           capture_output=True, text=True, env={**os.environ, "HOME": str(self.home) + "/"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertTrue((self.home / ".codex/skills/article-writing/SKILL.md").is_file())
 
     def test_without(self):
         self.run_cli("apply")
-        self.run_cli("apply", "--without", "impeccable")
+        self.run_cli("apply", "--without", "impeccable", "--without", "impeccable")
         for d in (".agents", ".claude", ".codex"):
             self.assertEqual({p.name for p in (self.home / d / "skills").iterdir()}, DEFAULT - {"impeccable"})
         self.run_cli("status", "--without", "impeccable")

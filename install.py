@@ -177,12 +177,12 @@ def select(manifest, args):
                and not args.category and (not args.skill or r["name"] in args.skill)]
     listed = {r["name"] for r in retired}
     retired += [dict(name=n, replaced_by="なし", reason="--without で、使わないと指定した")
-                for n in args.without if n not in listed and not args.category and (not args.skill or n in args.skill)]
+                for n in dict.fromkeys(args.without) if n not in listed and not args.category and (not args.skill or n in args.skill)]
     return chosen, retired
 
 
 def expand(path):
-    home = os.environ["HOME"]
+    home = os.path.normpath(os.environ["HOME"])
     return home + path[1:] if path.startswith("~") else path
 
 
@@ -801,7 +801,7 @@ def cmd_apply(manifest, args):
             if e["op"] != "retire":
                 move(backup / "staging" / str(i), path, stamp)
             done += 1
-            e["state"] = "done"
+            e.update(state="done", folder_id=os.stat(path.parent).st_ino)
             write_json(backup / "journal.json", journal)
     except BaseException as e:
         sys.stdout.flush()
@@ -821,7 +821,8 @@ def load_journal(backup):
     except ValueError:
         raise Fail(f"台帳を読めない: {backup / 'journal.json'}。退避した物は {backup / 'items'} にある")
     if isinstance(data, list):  # 最初の版の台帳には、元の状態の記録が無い
-        data = dict(version=1, made_dirs=[], entries=[dict(e, state="done") for e in data])
+        data = dict(version=1, made_dirs=[], entries=[
+            dict(e, state="planned" if os.path.lexists(backup / "staging" / str(i)) else "done") for i, e in enumerate(data)])
     return data
 
 
@@ -830,7 +831,10 @@ def fill_records(backup, journal):
     filled = False
     for e in journal["entries"]:
         if e["saved"] and not e.get("before") and not e.get("restored"):
-            e["before"] = fingerprint(backup / e["saved"])
+            try:
+                e["before"] = fingerprint(backup / e["saved"])
+            except (OSError, Fail):
+                continue  # この1件だけを、あとで未復元として報告する
             filled = filled or bool(e["before"])
     if filled:
         write_json(backup / "journal.json", journal)
@@ -856,6 +860,8 @@ def restore_one(backup, i, e):
             return f"退避した物の中身が、退避したときの記録と違う: {saved}"
     elif now is None or not placed:
         return None
+    if now is not None and now != e.get("after") and e.get("folder_id") and os.stat(path.parent).st_ino != e["folder_id"]:
+        return "導入先のフォルダが、適用したあとに作り直されている。今ある物が別の物かもしれないので動かさない"
     aside = None
     if now is not None:
         n, aside = 1, backup / "undone" / str(i)

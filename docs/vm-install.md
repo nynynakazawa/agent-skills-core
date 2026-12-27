@@ -95,14 +95,14 @@ python3 install.py apply "${OPTS[@]}" --dry-run --backup "$BACKUP"; echo "exit $
 次のコマンドで、編集された箇所が原本との差分で出る。
 
 ```bash
-python3 install.py diff --skill <名前>
+python3 install.py diff "${OPTS[@]}" --skill <名前>
 ```
 
-残したい内容なら、適用せずに報告する。残す必要が無いとわかった場合だけ、名前を指定して置き換える。先に予定を見て、「強制」と付いた行がその名前だけであることを確かめる。
+残したい内容なら、適用せずに報告する。残す必要が無いとわかった場合だけ、名前を指定して置き換える。先に予定を見て、「強制」と付いた行がその名前だけであることと、「強制更新」（新しい版に置き換える）か「強制撤去」（外す）かが、決めたとおりであることを確かめる。
 
 ```bash
-python3 install.py apply --skill <名前> --force-known-name --dry-run
-python3 install.py apply --skill <名前> --force-known-name
+python3 install.py apply "${OPTS[@]}" --skill <名前> --force-known-name --dry-run
+python3 install.py apply "${OPTS[@]}" --skill <名前> --force-known-name
 ```
 
 終わりに出る退避IDを控える。強制で置き換えると、導入先が手順2の保存と変わるので、保存先を変えて手順2をやり直し、手順3の最初から進める。最初の保存は消さない。
