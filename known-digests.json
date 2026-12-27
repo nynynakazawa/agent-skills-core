@@ -97,6 +97,9 @@
   "playwright": [
     "fe8512d7c6b25aa4df1397dd6beaf3a257188752dbe5679bd8a4274a86fb25ab"
   ],
+  "playwright-interactive": [
+    "899dde9b68d34664335fb131522bcde572d330a3d3d1519147f8d26e9a09b4c5"
+  ],
   "redesign-existing-projects": [
     "510c614ed7f7803d5f041527d1b8b13a902b38777ec0b5ebd72f2afa2e9f9b23"
   ],

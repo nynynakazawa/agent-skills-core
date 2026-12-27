@@ -255,3 +255,4 @@
 | `find-skills` | `skill-router` | 探し方と、入れる前の確認を「合うskillが無く、探したいとき」に移した。見つけたskillを `npx skills add -g -y` でその場で入れる手順は、端末ごとに中身がずれるので引き継がない |
 | `full-output-enforcement` | `skill-router` | 省略と仮置きを禁じる規則を「どの作業にも当てはまること」に移した。禁止する言い回しの一覧と、途中で切れたときの決まった文面は引き継がない |
 | `playwright` | `playwright-cli` | OpenAI版の導入手順から、大元のMicrosoft版に替えた。npxで包む専用スクリプトは無くなる。`playwright-cli` が無くても、`npx --no-install playwright --version` でPlaywright 1.59以降を確かめられれば `npx playwright cli` で動く |
+| `playwright-interactive` | `playwright-cli` | 前提の `js_repl` がCodexから無くなり、動かない。ブラウザの操作は `playwright-cli` を使う。Electronのアプリを開いたまま操作する手順は引き継がない |
