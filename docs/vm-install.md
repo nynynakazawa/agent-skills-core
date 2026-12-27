@@ -16,7 +16,7 @@
 配布物を置いたフォルダで動かす。
 
 ```bash
-sha256sum -c SHA256SUMS
+sha256sum -c --ignore-missing SHA256SUMS   # 転送した分がすべてOKになる
 mkdir -p ~/workspace/writing-design-skills-dist
 tar -xzf writing-design-skills-dist.tar.gz -C ~/workspace/writing-design-skills-dist
 ```
