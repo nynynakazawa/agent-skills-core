@@ -1,0 +1,469 @@
+{
+  "version": 1,
+  "name": "writing-design-skills",
+  "checked": "2026-12-27",
+  "categories": {
+    "design": "デザイン系",
+    "design/workflow": "制作の進め方",
+    "design/build": "画面を作る",
+    "design/review": "点検する",
+    "writing": "文章系",
+    "writing/japanese": "日本語系",
+    "writing/english": "英語系",
+    "writing/rules": "文章生成ルール系",
+    "writing/rules/academic": "論文系",
+    "writing/rules/general": "汎用系"
+  },
+  "targets": [
+    {
+      "id": "agents",
+      "path": "~/.agents/skills",
+      "mode": "copy",
+      "variant": "default",
+      "create": true,
+      "note": "実体の置き場。Codexが直接読む"
+    },
+    {
+      "id": "claude",
+      "path": "~/.claude/skills",
+      "mode": "link",
+      "variant": "claude",
+      "create": true
+    },
+    {
+      "id": "claude-homes",
+      "path": "~/.claude-homes/*/skills",
+      "mode": "link",
+      "variant": "claude",
+      "create": false
+    },
+    {
+      "id": "codex",
+      "path": "~/.codex/skills",
+      "mode": "link",
+      "variant": "default",
+      "create": true
+    },
+    {
+      "id": "codex-homes",
+      "path": "~/.codex-homes/*/skills",
+      "mode": "link",
+      "variant": "default",
+      "create": false
+    },
+    {
+      "id": "muse",
+      "path": "~/workspace/custom-skills",
+      "mode": "copy",
+      "variant": "default",
+      "create": false,
+      "note": "VMだけにある。Museがシンボリックリンクを読めるか未確認なのでコピーする"
+    }
+  ],
+  "skills": [
+    {
+      "name": "site-app-design-workflow",
+      "category": "design/workflow",
+      "origin": "self",
+      "path": "design/workflow/site-app-design-workflow",
+      "status": "default",
+      "role": "新規制作の入口。ヒアリング、一枚絵、了承、実装の順を守らせる"
+    },
+    {
+      "name": "reference-site-analysis",
+      "category": "design/workflow",
+      "origin": "self",
+      "path": "design/workflow/reference-site-analysis",
+      "status": "default",
+      "role": "特定の参考サイトのHTML、CSS、素材を集めて調べる"
+    },
+    {
+      "name": "frontend-design",
+      "category": "design/build",
+      "origin": "upstream",
+      "submodule": "design/build/frontend-design",
+      "path": "design/build/frontend-design/skills/frontend-design",
+      "status": "default",
+      "role": "画面を組むときの美術の方針",
+      "upstream": {
+        "repo": "https://github.com/anthropics/skills",
+        "ref": "main",
+        "commit": "719bc4d770751e89b8937629f83a2f87bcdef070",
+        "license": "Apache-2.0",
+        "license_files": {},
+        "rating": {
+          "github_stars": 212552,
+          "skills_sh_installs": "1.3M",
+          "last_push": "2026-12-22",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/anthropics/skills",
+            "https://www.skills.sh/anthropics/skills/frontend-design"
+          ]
+        },
+        "note": "ライセンス全文はskill内のLICENSE.txt"
+      }
+    },
+    {
+      "name": "impeccable",
+      "category": "design/build",
+      "origin": "upstream",
+      "submodule": "design/build/impeccable",
+      "path": "design/build/impeccable/.agents/skills/impeccable",
+      "variants": {
+        "claude": "design/build/impeccable/.claude/skills/impeccable"
+      },
+      "status": "default",
+      "role": "了承された絵からの実装、講評、点検、仕上げ、動き",
+      "upstream": {
+        "repo": "https://github.com/pbakaus/impeccable",
+        "ref": "skill-v4.13.21",
+        "commit": "2160106898cabc7f9ba307d0dc02f1facd055cd2",
+        "license": "Apache-2.0",
+        "license_files": {
+          "LICENSE": "design/build/impeccable/LICENSE",
+          "NOTICE.md": "design/build/impeccable/NOTICE.md"
+        },
+        "rating": {
+          "github_stars": 131311,
+          "skills_sh_installs": "514.0K",
+          "last_push": "2026-12-27",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/pbakaus/impeccable",
+            "https://www.skills.sh/pbakaus/impeccable/impeccable"
+          ]
+        },
+        "note": "初回利用時に実行ファイルをGitHub Releasesから取得する（チェックサム照合あり）。hookは登録しない"
+      }
+    },
+    {
+      "name": "design-taste-frontend",
+      "category": "design/build",
+      "origin": "upstream",
+      "submodule": "design/build/design-taste-frontend",
+      "path": "design/build/design-taste-frontend/skills/taste-skill",
+      "status": "optional",
+      "transforms": [
+        {
+          "type": "strip-frontmatter-key",
+          "file": "SKILL.md",
+          "key": "hooks"
+        }
+      ],
+      "role": "LPとサイトの制作キット（任意導入）",
+      "upstream": {
+        "repo": "https://github.com/Leonxlnx/taste-skill",
+        "ref": "v2.6.0",
+        "commit": "7de35f0ae302b709f3d3e402d637288bd0298632",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "design/build/design-taste-frontend/LICENSE"
+        },
+        "rating": {
+          "github_stars": 133909,
+          "skills_sh_installs": "935.8K",
+          "last_push": "2026-12-27",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/Leonxlnx/taste-skill",
+            "https://www.skills.sh/leonxlnx/taste-skill/design-taste-frontend"
+          ]
+        },
+        "note": "frontmatterのStop hookは導入時に外す。Node 22以上とChrome系ブラウザが要る"
+      }
+    },
+    {
+      "name": "web-design-guidelines",
+      "category": "design/review",
+      "origin": "upstream",
+      "submodule": "design/review/web-design-guidelines",
+      "path": "design/review/web-design-guidelines/skills/web-design-guidelines",
+      "status": "default",
+      "role": "UI実装を一般的な指針と照合する",
+      "upstream": {
+        "repo": "https://github.com/vercel-labs/agent-skills",
+        "ref": "main",
+        "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
+        "license": "MIT",
+        "license_files": {},
+        "rating": {
+          "github_stars": 36397,
+          "skills_sh_installs": "1.0M",
+          "last_push": "2026-12-11",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/vercel-labs/agent-skills",
+            "https://www.skills.sh/vercel-labs/agent-skills/web-design-guidelines"
+          ]
+        },
+        "note": "リポジトリのREADMEにMITと記載。LICENSEファイルは無い"
+      }
+    },
+    {
+      "name": "accessibility-engineering",
+      "category": "design/review",
+      "origin": "upstream",
+      "submodule": "design/review/accessibility-engineering",
+      "path": "design/review/accessibility-engineering/skills/accessibility-engineering",
+      "status": "default",
+      "role": "WCAG 2.2 AAの監査と修正",
+      "transforms": [
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "`../frontend-ui-engineering/SKILL.md`",
+          "new": "`../frontend-design/SKILL.md`",
+          "count": 2
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "use `frontend-ui-engineering` for construction guidance",
+          "new": "use `frontend-design` for construction guidance",
+          "count": 1
+        },
+        {
+          "type": "replace",
+          "file": "references/shared/accessibility-checklist.md",
+          "old": "Use `frontend-ui-engineering` while building",
+          "new": "Use `frontend-design` while building",
+          "count": 1
+        }
+      ],
+      "upstream": {
+        "repo": "https://github.com/addyosmani/agent-skills",
+        "ref": "0.6.21",
+        "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "design/review/accessibility-engineering/LICENSE"
+        },
+        "rating": {
+          "github_stars": 126895,
+          "skills_sh_installs": "17.6K",
+          "last_push": "2026-12-23",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/addyosmani/agent-skills",
+            "https://www.skills.sh/addyosmani/agent-skills/accessibility-engineering"
+          ]
+        },
+        "note": "導入していないfrontend-ui-engineeringへの参照をfrontend-designに読み替える"
+      }
+    },
+    {
+      "name": "make-interfaces-feel-better",
+      "category": "design/review",
+      "origin": "upstream",
+      "submodule": "design/review/make-interfaces-feel-better",
+      "path": "design/review/make-interfaces-feel-better/skills/make-interfaces-feel-better",
+      "status": "default",
+      "role": "角丸、影、アイコン、動きの細部",
+      "upstream": {
+        "repo": "https://github.com/jakubkrehel/make-interfaces-feel-better",
+        "ref": "main",
+        "commit": "9aa32c09fcc396e1bbcab01ab43eb25a7434f12d",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "design/review/make-interfaces-feel-better/LICENSE"
+        },
+        "rating": {
+          "github_stars": 4724,
+          "skills_sh_installs": "82.8K",
+          "last_push": "2026-12-25",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/jakubkrehel/make-interfaces-feel-better",
+            "https://www.skills.sh/jakubkrehel/make-interfaces-feel-better/make-interfaces-feel-better"
+          ]
+        }
+      }
+    },
+    {
+      "name": "japanese-writing",
+      "category": "writing/japanese",
+      "origin": "self",
+      "path": "writing/japanese/japanese-writing",
+      "status": "default",
+      "role": "日本語の語句、記号、表記",
+      "derived_from": "本文の一部がk16shikano氏のjapanese-tech-writing（Unlicense）と一致する"
+    },
+    {
+      "name": "humanizer",
+      "category": "writing/english",
+      "origin": "upstream",
+      "submodule": "writing/english/humanizer",
+      "path": "writing/english/humanizer",
+      "include": [
+        "SKILL.md",
+        "agents/openai.yaml",
+        "LICENSE"
+      ],
+      "status": "default",
+      "role": "英文のAIらしい型の除去",
+      "upstream": {
+        "repo": "https://github.com/blader/humanizer",
+        "ref": "v5.0.2",
+        "commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
+        "license": "MIT",
+        "license_files": {},
+        "rating": {
+          "github_stars": 84703,
+          "skills_sh_installs": "18.3K",
+          "last_push": "2026-12-24",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/blader/humanizer",
+            "https://www.skills.sh/blader/humanizer/humanizer"
+          ]
+        }
+      }
+    },
+    {
+      "name": "japanese-tech-writing",
+      "category": "writing/rules/academic",
+      "origin": "upstream",
+      "submodule": "writing/rules/academic/japanese-tech-writing",
+      "path": "writing/rules/academic/japanese-tech-writing",
+      "include": [
+        "SKILL.md"
+      ],
+      "status": "default",
+      "role": "論文、技術書の段落と論証",
+      "upstream": {
+        "repo": "https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d",
+        "ref": "master",
+        "commit": "8f2d57610a73efc97d743c9b0b0ecb1002e09fa4",
+        "license": "Unlicense",
+        "license_files": {
+          "LICENSE": "licenses/k16shikano-gist-Unlicense.txt"
+        },
+        "rating": {
+          "github_stars": null,
+          "skills_sh_installs": null,
+          "last_push": "2026-09-09",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d",
+            "https://gist.github.com/k16shikano/67625f2a7d96e3bbdfae8d571a936063"
+          ]
+        },
+        "note": "Gistなのでリポジトリのスター数は無い"
+      }
+    },
+    {
+      "name": "article-writing",
+      "category": "writing/rules/general",
+      "origin": "self",
+      "path": "writing/rules/general/article-writing",
+      "status": "default",
+      "role": "記事と本の構成、声、校正の回し方（日英）"
+    },
+    {
+      "name": "cognitive-rhythm-writing",
+      "category": "writing/rules/general",
+      "origin": "upstream",
+      "submodule": "writing/rules/general/cognitive-rhythm-writing",
+      "path": "writing/rules/general/cognitive-rhythm-writing",
+      "include": [
+        "SKILL.md"
+      ],
+      "status": "default",
+      "role": "説明文の緩急",
+      "upstream": {
+        "repo": "https://gist.github.com/k16shikano/eb2929f13ed19c97188393d297be8432",
+        "ref": "master",
+        "commit": "a3b1e26beced71d582e13314fb6f5b179b023c76",
+        "license": "Unlicense",
+        "license_files": {
+          "LICENSE": "licenses/k16shikano-gist-Unlicense.txt"
+        },
+        "rating": {
+          "github_stars": null,
+          "skills_sh_installs": null,
+          "last_push": "2026-07-09",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://gist.github.com/k16shikano/eb2929f13ed19c97188393d297be8432",
+            "https://gist.github.com/k16shikano/67625f2a7d96e3bbdfae8d571a936063"
+          ]
+        },
+        "note": "Gistなのでリポジトリのスター数は無い"
+      }
+    }
+  ],
+  "retired": [
+    {
+      "name": "design-taste-frontend-v1",
+      "replaced_by": "frontend-design",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+    },
+    {
+      "name": "gpt-taste",
+      "replaced_by": "frontend-design",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+    },
+    {
+      "name": "high-end-visual-design",
+      "replaced_by": "frontend-design",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+    },
+    {
+      "name": "minimalist-ui",
+      "replaced_by": "frontend-design",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+    },
+    {
+      "name": "industrial-brutalist-ui",
+      "replaced_by": "frontend-design",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+    },
+    {
+      "name": "redesign-existing-projects",
+      "replaced_by": "impeccable",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した"
+    },
+    {
+      "name": "stitch-design-taste",
+      "replaced_by": "site-app-design-workflow",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。DESIGN.mdの作成は新しい制作手順に含む"
+    },
+    {
+      "name": "image-to-code",
+      "replaced_by": "site-app-design-workflow",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。絵を先に作る流れは新しい制作手順に含む"
+    },
+    {
+      "name": "imagegen-frontend-web",
+      "replaced_by": "site-app-design-workflow",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。区画ごとに1枚という決まりが、一枚絵で了承を取る手順と合わない"
+    },
+    {
+      "name": "imagegen-frontend-mobile",
+      "replaced_by": "site-app-design-workflow",
+      "reason": "tasteskillの旧版。サーバーで実呼び出し0件。大元も2026-10-19に本体から外した。絵を先に作る流れは新しい制作手順に含む"
+    },
+    {
+      "name": "design-taste-frontend",
+      "replaced_by": "frontend-design",
+      "reason": "新規制作の役割がfrontend-designと重なり、評価はfrontend-designが上。任意導入として残す",
+      "unless_with": true
+    },
+    {
+      "name": "stop-slop",
+      "replaced_by": "humanizer",
+      "reason": "英文のAIらしい型の除去で役割が同じ。スター数と更新日でhumanizerが上"
+    },
+    {
+      "name": "writing-guidelines",
+      "replaced_by": "humanizer",
+      "reason": "Vercelの社内文書向けの規則。使うたびに固定されていないURLから指示文を取る"
+    },
+    {
+      "name": "japanese-natural-writing",
+      "replaced_by": "article-writing",
+      "reason": "article-writingのreferencesへ全文を移した"
+    }
+  ]
+}

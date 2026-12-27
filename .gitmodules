@@ -1,0 +1,37 @@
+[submodule "design/build/frontend-design"]
+	path = design/build/frontend-design
+	url = https://github.com/anthropics/skills.git
+	shallow = true
+[submodule "design/build/impeccable"]
+	path = design/build/impeccable
+	url = https://github.com/pbakaus/impeccable.git
+	shallow = true
+[submodule "design/build/design-taste-frontend"]
+	path = design/build/design-taste-frontend
+	url = https://github.com/Leonxlnx/taste-skill.git
+	shallow = true
+	update = none
+[submodule "design/review/web-design-guidelines"]
+	path = design/review/web-design-guidelines
+	url = https://github.com/vercel-labs/agent-skills.git
+	shallow = true
+[submodule "design/review/accessibility-engineering"]
+	path = design/review/accessibility-engineering
+	url = https://github.com/addyosmani/agent-skills.git
+	shallow = true
+[submodule "design/review/make-interfaces-feel-better"]
+	path = design/review/make-interfaces-feel-better
+	url = https://github.com/jakubkrehel/make-interfaces-feel-better.git
+	shallow = true
+[submodule "writing/english/humanizer"]
+	path = writing/english/humanizer
+	url = https://github.com/blader/humanizer.git
+	shallow = true
+[submodule "writing/rules/academic/japanese-tech-writing"]
+	path = writing/rules/academic/japanese-tech-writing
+	url = https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d.git
+	shallow = true
+[submodule "writing/rules/general/cognitive-rhythm-writing"]
+	path = writing/rules/general/cognitive-rhythm-writing
+	url = https://gist.github.com/k16shikano/eb2929f13ed19c97188393d297be8432.git
+	shallow = true

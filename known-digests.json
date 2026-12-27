@@ -1,0 +1,76 @@
+{
+  "accessibility-engineering": [
+    "8718acc1330dc9e49dc131400f44be753b6a1792711048451114c07dc7731592"
+  ],
+  "article-writing": [
+    "35b767ec40c193fc1d13f873fdd1ff3e1a23b19a2fee88de983814db77423324"
+  ],
+  "cognitive-rhythm-writing": [
+    "7079c4fb9f47242e7e5e1dcd21b6c79d3ad0b41216cde70f38f0cd4a19eb0821"
+  ],
+  "design-taste-frontend": [
+    "d319136e6976cebdb9f2cb804008f37ab228a2a03120f8a023e8795def475ed8",
+    "9f53ede12d67003a538ab9ef8f324009c2c8b58ba9831538509ae9fd242bb5d4"
+  ],
+  "design-taste-frontend-v1": [
+    "e58ce5c95dd21503149a4a9d287933ee0e70ee47318198fe0ba994ca014d1fb6"
+  ],
+  "frontend-design": [
+    "60f7b10102d5854c07e72a461448d8cf9a720e51b6b4f65c4bab2da038dfba5d"
+  ],
+  "gpt-taste": [
+    "49cffa64698cf78f74f4f6eba991afbdc018ea3ddde7a1e8238d116153c3350f"
+  ],
+  "high-end-visual-design": [
+    "1cf14c996d9733e9a6044cc501ee174a5e721fe7df1baa7c10aa019b98039e13"
+  ],
+  "humanizer": [
+    "dd0fd8fdf78902dd124a991fabea607fc55284fa2ed532d99c073807e82bde48"
+  ],
+  "image-to-code": [
+    "14a8095c20ebc25b2ed6542307aae3a8c0aa9b68c15c4160ca69c8904d37aa7e"
+  ],
+  "imagegen-frontend-mobile": [
+    "75745aaee2a19d24ed03847200a69533052fe37b29af3065411bba8a39570be8"
+  ],
+  "imagegen-frontend-web": [
+    "d3b62edb37c732b4c35f6d9fe96d38ba6fd0c0789e01afa56ad02f5dfd48736d"
+  ],
+  "impeccable": [
+    "40df465fe2e8bc9566c89aff824b42c30989948e19742da209314604f58d669f",
+    "98352cb3c64c50d855e2754dc94865d99571462567cb6b8dc5d8010d52ddd38f"
+  ],
+  "industrial-brutalist-ui": [
+    "1c8bd2e1151ce51763bf64c03946d45bf2c5f09d1f569aece676b1a0fc5bb01e"
+  ],
+  "japanese-natural-writing": [
+    "0875fab118012194750772e20cb24bcd452dbd5c004e6b84bdd5582e2ebcf5f5"
+  ],
+  "japanese-tech-writing": [
+    "b24104bf3e717fef690041df32923d6cc9f07824168bbb194bd1f2ff099b80cd"
+  ],
+  "japanese-writing": [
+    "f7f72a7b3227feef3f39f4eb323a2bb24119d268f7621a14057de166cbaffeb2"
+  ],
+  "make-interfaces-feel-better": [
+    "a76c6d0c083b0d39868251feaedb61391cd123a8d66df26eeea506bcf897692e"
+  ],
+  "minimalist-ui": [
+    "0ab69aa243fd92d3ed72c50417797af35135b0ab36aed367f89a7b1cd82a8eb7"
+  ],
+  "redesign-existing-projects": [
+    "510c614ed7f7803d5f041527d1b8b13a902b38777ec0b5ebd72f2afa2e9f9b23"
+  ],
+  "stitch-design-taste": [
+    "7844f95fad487580f8f222882427b2bc7daff3569bf76d778fb04012898021ec"
+  ],
+  "stop-slop": [
+    "7dfcd9cc3220e05b740028db0555021dc16ec8e4a930098de894e1f4006d6fc2"
+  ],
+  "web-design-guidelines": [
+    "1b2e0f0eb1b23e6dc73ef12af73cd82edf9bdb26722cf72c30e2b60d18f85dd9"
+  ],
+  "writing-guidelines": [
+    "90b30bf307f3544e7e0d27f4af6b9d3077c2cdf5661ffb18c928990f1d94399e"
+  ]
+}
