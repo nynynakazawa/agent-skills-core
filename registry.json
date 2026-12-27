@@ -1,0 +1,38 @@
+{
+  "about": "開発環境を作る構成要素の登録簿。bootstrap.py が上から順に入れる。リポジトリどうしは合併せず、それぞれの版管理を保つ",
+  "components": [
+    {
+      "id": "skills",
+      "role": "skillの分類と導入（公開分）。skill分類の原本",
+      "repo": "https://github.com/nynynakazawa/writing-design-skills",
+      "visibility": "public",
+      "required": true,
+      "path": "."
+    },
+    {
+      "id": "skills-private",
+      "role": "非公開のskill（事業、個人用途、連携）。公開分に重ねて入れる",
+      "repo": null,
+      "visibility": "private",
+      "required": false,
+      "note": "GitHubには置いていない。このリポジトリの隣の <リポジトリ名>-private か、配布物の overlay/ にあれば自動で使う"
+    },
+    {
+      "id": "ai-roles",
+      "role": "モデルの担当分けと、Claude Code、Codex、agyの権限設定の原本",
+      "repo": "https://github.com/nynynakazawa/ai-roles",
+      "visibility": "private",
+      "required": false,
+      "path": "~/ai-roles"
+    },
+    {
+      "id": "bindery",
+      "role": "エージェントが共有する記憶",
+      "repo": "https://github.com/nynynakazawa/bindery",
+      "visibility": "public",
+      "required": false,
+      "commit": "5cb377ae9c786013b44a3a35673c4f488e9b0ff5",
+      "note": "保存先のvaultは端末ごとに違うので、導入は案内だけにする"
+    }
+  ]
+}

@@ -1,18 +1,34 @@
 {
-  "version": 1,
+  "version": 2,
   "name": "writing-design-skills",
   "checked": "2026-12-27",
   "categories": {
-    "design": "デザイン系",
+    "router": "入口",
+    "design": "デザイン",
     "design/workflow": "制作の進め方",
     "design/build": "画面を作る",
+    "design/build/direction": "見た目の方向を決める",
+    "design/build/polish": "作り込みと仕上げ",
     "design/review": "点検する",
-    "writing": "文章系",
-    "writing/japanese": "日本語系",
-    "writing/english": "英語系",
-    "writing/rules": "文章生成ルール系",
-    "writing/rules/academic": "論文系",
-    "writing/rules/general": "汎用系"
+    "design/review/guidelines": "UIの一般的な指針",
+    "design/review/accessibility": "アクセシビリティ",
+    "writing": "文章",
+    "writing/composition": "構成と声（記事と本）",
+    "writing/academic": "論文と技術書",
+    "writing/japanese": "日本語の語句と表記",
+    "writing/english": "英語の語句と表記",
+    "security": "セキュリティ（防御と点検）",
+    "security/audit": "脆弱性を探す",
+    "security/coding": "安全な書き方",
+    "security/supply-chain": "依存と外部の部品",
+    "research": "調査",
+    "research/web": "Web全般",
+    "research/academic": "学術文献",
+    "research/trends": "直近の評判",
+    "dev": "開発",
+    "dev/debugging": "不具合の原因を突き止める",
+    "dev/verification": "終わったと言う前の確認",
+    "dev/browser": "ブラウザの操作とテスト"
   },
   "targets": [
     {
@@ -62,12 +78,23 @@
   ],
   "skills": [
     {
+      "name": "skill-router",
+      "category": "router",
+      "origin": "self",
+      "path": "router/skill-router",
+      "status": "default",
+      "role": "どのskillを読むかを決める入口。分類ツリー、重ねる順番、優先順位を持つ",
+      "when": "まとまった作業を始める前。合うskillが無くて探すときも",
+      "tree": true
+    },
+    {
       "name": "site-app-design-workflow",
       "category": "design/workflow",
       "origin": "self",
       "path": "design/workflow/site-app-design-workflow",
       "status": "default",
-      "role": "新規制作の入口。ヒアリング、一枚絵、了承、実装の順を守らせる"
+      "role": "新規制作の入口。ヒアリング、一枚絵、了承、実装の順を守らせる",
+      "when": "サイト、LP、アプリの画面を新しく作る、または全面的に作り直す。最初に読む"
     },
     {
       "name": "reference-site-analysis",
@@ -75,16 +102,17 @@
       "origin": "self",
       "path": "design/workflow/reference-site-analysis",
       "status": "default",
-      "role": "特定の参考サイトのHTML、CSS、素材を集めて調べる"
+      "role": "特定の参考サイトのHTML、CSS、素材を集めて調べる",
+      "when": "参考にしたいサイトのURLが決まっていて、作り方を詳しく調べる"
     },
     {
       "name": "frontend-design",
-      "category": "design/build",
+      "category": "design/build/direction",
       "origin": "upstream",
-      "submodule": "design/build/frontend-design",
-      "path": "design/build/frontend-design/skills/frontend-design",
+      "submodule": "design/build/direction/frontend-design",
+      "path": "design/build/direction/frontend-design/skills/frontend-design",
       "status": "default",
-      "role": "画面を組むときの美術の方針",
+      "role": "画面の美術の方向（色、書体、構図）",
       "upstream": {
         "repo": "https://github.com/anthropics/skills",
         "ref": "main",
@@ -102,53 +130,28 @@
           ]
         },
         "note": "ライセンス全文はskill内のLICENSE.txt"
-      }
-    },
-    {
-      "name": "impeccable",
-      "category": "design/build",
-      "origin": "upstream",
-      "submodule": "design/build/impeccable",
-      "path": "design/build/impeccable/.agents/skills/impeccable",
-      "variants": {
-        "claude": "design/build/impeccable/.claude/skills/impeccable"
       },
-      "status": "default",
-      "role": "了承された絵からの実装、講評、点検、仕上げ、動き",
-      "upstream": {
-        "repo": "https://github.com/pbakaus/impeccable",
-        "ref": "skill-v4.13.21",
-        "commit": "2160106898cabc7f9ba307d0dc02f1facd055cd2",
-        "license": "Apache-2.0",
-        "license_files": {
-          "LICENSE": "design/build/impeccable/LICENSE",
-          "NOTICE.md": "design/build/impeccable/NOTICE.md"
-        },
-        "rating": {
-          "github_stars": 131311,
-          "skills_sh_installs": "514.0K",
-          "last_push": "2026-12-27",
-          "checked": "2026-12-27",
-          "sources": [
-            "https://github.com/pbakaus/impeccable",
-            "https://www.skills.sh/pbakaus/impeccable/impeccable"
-          ]
-        },
-        "note": "初回利用時に実行ファイル（約25〜31MB）をGitHub Releasesから取得する（チェックサム照合あり）。IMPECCABLE_OFFLINEとDO_NOT_TRACKではこの取得は止まらない。避ける方法はdocs/impeccable-network.md。hookは登録しない"
-      }
+      "when": "新しい画面の色、書体、構図の方向を決める"
     },
     {
       "name": "design-taste-frontend",
-      "category": "design/build",
+      "category": "design/build/direction",
       "origin": "upstream",
-      "submodule": "design/build/design-taste-frontend",
-      "path": "design/build/design-taste-frontend/skills/taste-skill",
+      "submodule": "design/build/direction/design-taste-frontend",
+      "path": "design/build/direction/design-taste-frontend/skills/taste-skill",
       "status": "optional",
       "transforms": [
         {
           "type": "strip-frontmatter-key",
           "file": "SKILL.md",
           "key": "hooks"
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "  Design, build or critique distinctive websites, landing pages, product pages, portfolios\n  and working web dashboards. Use for new frontend work, redesigns or generic AI-looking UI.\n",
+          "new": "  Design, build or critique distinctive websites, landing pages, product pages, portfolios\n  and working web dashboards. Use only when the user names design-taste-frontend or tasteskill;\n  otherwise use site-app-design-workflow and frontend-design.\n",
+          "count": 1
         }
       ],
       "role": "LPとサイトの制作キット（任意導入）",
@@ -158,7 +161,7 @@
         "commit": "7de35f0ae302b709f3d3e402d637288bd0298632",
         "license": "MIT",
         "license_files": {
-          "LICENSE": "design/build/design-taste-frontend/LICENSE"
+          "LICENSE": "design/build/direction/design-taste-frontend/LICENSE"
         },
         "rating": {
           "github_stars": 133909,
@@ -171,14 +174,78 @@
           ]
         },
         "note": "frontmatterのStop hookは導入時に外す。Node 22以上とChrome系ブラウザが要る"
-      }
+      },
+      "when": "ユーザーが design-taste-frontend か tasteskill を名指しした"
+    },
+    {
+      "name": "impeccable",
+      "category": "design/build/polish",
+      "origin": "upstream",
+      "submodule": "design/build/polish/impeccable",
+      "path": "design/build/polish/impeccable/.agents/skills/impeccable",
+      "variants": {
+        "claude": "design/build/polish/impeccable/.claude/skills/impeccable"
+      },
+      "status": "default",
+      "role": "了承された絵からの実装、講評、点検、仕上げ、動き",
+      "upstream": {
+        "repo": "https://github.com/pbakaus/impeccable",
+        "ref": "skill-v4.13.21",
+        "commit": "2160106898cabc7f9ba307d0dc02f1facd055cd2",
+        "license": "Apache-2.0",
+        "license_files": {
+          "LICENSE": "design/build/polish/impeccable/LICENSE",
+          "NOTICE.md": "design/build/polish/impeccable/NOTICE.md"
+        },
+        "rating": {
+          "github_stars": 131311,
+          "skills_sh_installs": "514.0K",
+          "last_push": "2026-12-27",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/pbakaus/impeccable",
+            "https://www.skills.sh/pbakaus/impeccable/impeccable"
+          ]
+        },
+        "note": "初回利用時に実行ファイル（約25〜31MB）をGitHub Releasesから取得する（チェックサム照合あり）。IMPECCABLE_OFFLINEとDO_NOT_TRACKではこの取得は止まらない。避ける方法はdocs/impeccable-network.md。hookは登録しない"
+      },
+      "when": "方向が決まった画面を実装する。既存の画面を講評する、仕上げる、動きを付ける"
+    },
+    {
+      "name": "make-interfaces-feel-better",
+      "category": "design/build/polish",
+      "origin": "upstream",
+      "submodule": "design/build/polish/make-interfaces-feel-better",
+      "path": "design/build/polish/make-interfaces-feel-better/skills/make-interfaces-feel-better",
+      "status": "default",
+      "role": "角丸、影、アイコン、動きの細部",
+      "upstream": {
+        "repo": "https://github.com/jakubkrehel/make-interfaces-feel-better",
+        "ref": "main",
+        "commit": "9aa32c09fcc396e1bbcab01ab43eb25a7434f12d",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "design/build/polish/make-interfaces-feel-better/LICENSE"
+        },
+        "rating": {
+          "github_stars": 4724,
+          "skills_sh_installs": "82.8K",
+          "last_push": "2026-12-25",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/jakubkrehel/make-interfaces-feel-better",
+            "https://www.skills.sh/jakubkrehel/make-interfaces-feel-better/make-interfaces-feel-better"
+          ]
+        }
+      },
+      "when": "既存の部品の違和感（余白、影、アイコン、動き、反応）を細かく直す"
     },
     {
       "name": "web-design-guidelines",
-      "category": "design/review",
+      "category": "design/review/guidelines",
       "origin": "upstream",
-      "submodule": "design/review/web-design-guidelines",
-      "path": "design/review/web-design-guidelines/skills/web-design-guidelines",
+      "submodule": "design/review/guidelines/web-design-guidelines",
+      "path": "design/review/guidelines/web-design-guidelines/skills/web-design-guidelines",
       "status": "default",
       "role": "UI実装を一般的な指針と照合する",
       "upstream": {
@@ -186,7 +253,9 @@
         "ref": "main",
         "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
         "license": "MIT",
-        "license_files": {},
+        "license_files": {
+          "LICENSE-NOTICE.txt": "licenses/vercel-agent-skills-NOTICE.txt"
+        },
         "rating": {
           "github_stars": 36397,
           "skills_sh_installs": "1.0M",
@@ -197,15 +266,25 @@
             "https://www.skills.sh/vercel-labs/agent-skills/web-design-guidelines"
           ]
         },
-        "note": "リポジトリのREADMEにMITと記載。LICENSEファイルは無い"
-      }
+        "note": "リポジトリのREADMEにMITと記載。LICENSEファイルは無い。アクセシビリティ点検の発火語は、担当がaccessibility-engineeringなので導入時に外す"
+      },
+      "when": "UIのコードが一般的な指針に沿うかを点検する。コードは直さない",
+      "transforms": [
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "\"check accessibility\", ",
+          "new": "",
+          "count": 1
+        }
+      ]
     },
     {
       "name": "accessibility-engineering",
-      "category": "design/review",
+      "category": "design/review/accessibility",
       "origin": "upstream",
-      "submodule": "design/review/accessibility-engineering",
-      "path": "design/review/accessibility-engineering/skills/accessibility-engineering",
+      "submodule": "design/review/accessibility/accessibility-engineering",
+      "path": "design/review/accessibility/accessibility-engineering/skills/accessibility-engineering",
       "status": "default",
       "role": "WCAG 2.2 AAの監査と修正",
       "transforms": [
@@ -237,7 +316,7 @@
         "commit": "702dac3bb2282d8c88c003acb15070e21331cd08",
         "license": "MIT",
         "license_files": {
-          "LICENSE": "design/review/accessibility-engineering/LICENSE"
+          "LICENSE": "design/review/accessibility/accessibility-engineering/LICENSE"
         },
         "rating": {
           "github_stars": 126895,
@@ -250,134 +329,27 @@
           ]
         },
         "note": "導入していないfrontend-ui-engineeringへの参照をfrontend-designに読み替える"
-      }
-    },
-    {
-      "name": "make-interfaces-feel-better",
-      "category": "design/review",
-      "origin": "upstream",
-      "submodule": "design/review/make-interfaces-feel-better",
-      "path": "design/review/make-interfaces-feel-better/skills/make-interfaces-feel-better",
-      "status": "default",
-      "role": "角丸、影、アイコン、動きの細部",
-      "upstream": {
-        "repo": "https://github.com/jakubkrehel/make-interfaces-feel-better",
-        "ref": "main",
-        "commit": "9aa32c09fcc396e1bbcab01ab43eb25a7434f12d",
-        "license": "MIT",
-        "license_files": {
-          "LICENSE": "design/review/make-interfaces-feel-better/LICENSE"
-        },
-        "rating": {
-          "github_stars": 4724,
-          "skills_sh_installs": "82.8K",
-          "last_push": "2026-12-25",
-          "checked": "2026-12-27",
-          "sources": [
-            "https://github.com/jakubkrehel/make-interfaces-feel-better",
-            "https://www.skills.sh/jakubkrehel/make-interfaces-feel-better/make-interfaces-feel-better"
-          ]
-        }
-      }
-    },
-    {
-      "name": "japanese-writing",
-      "category": "writing/japanese",
-      "origin": "self",
-      "path": "writing/japanese/japanese-writing",
-      "status": "default",
-      "role": "日本語の語句、記号、表記",
-      "derived_from": "本文の一部がk16shikano氏のjapanese-tech-writing（Unlicense）と一致する",
-      "published": {
-        "repo": "https://github.com/nynynakazawa/anti-slop-writing",
-        "path": "japanese-writing/SKILL.md",
-        "commit": "9dbb9472948eb4aee768eb6388a629cd8ded31a8",
-        "blob": "6af43bd2e4822927072574326e7d4f230c64ed40",
-        "license": "MIT",
-        "license_files": {
-          "LICENSE": "licenses/anti-slop-writing-MIT.txt"
-        },
-        "checked": "2026-12-27",
-        "note": "整理前の原本（25,451バイト）が公開版と完全に一致する。公開元のアカウント名は、このリポジトリのコミット名義と同じ。今の版は、分担の節の追加と、english-writingへの参照をhumanizerに直した点が公開版と違う"
-      }
-    },
-    {
-      "name": "humanizer",
-      "category": "writing/english",
-      "origin": "upstream",
-      "submodule": "writing/english/humanizer",
-      "path": "writing/english/humanizer",
-      "include": [
-        "SKILL.md",
-        "agents/openai.yaml",
-        "LICENSE"
-      ],
-      "status": "default",
-      "role": "英文のAIらしい型の除去",
-      "upstream": {
-        "repo": "https://github.com/blader/humanizer",
-        "ref": "v5.0.2",
-        "commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
-        "license": "MIT",
-        "license_files": {},
-        "rating": {
-          "github_stars": 84703,
-          "skills_sh_installs": "18.3K",
-          "last_push": "2026-12-24",
-          "checked": "2026-12-27",
-          "sources": [
-            "https://github.com/blader/humanizer",
-            "https://www.skills.sh/blader/humanizer/humanizer"
-          ]
-        }
-      }
-    },
-    {
-      "name": "japanese-tech-writing",
-      "category": "writing/rules/academic",
-      "origin": "upstream",
-      "submodule": "writing/rules/academic/japanese-tech-writing",
-      "path": "writing/rules/academic/japanese-tech-writing",
-      "include": [
-        "SKILL.md"
-      ],
-      "status": "default",
-      "role": "論文、技術書の段落と論証",
-      "upstream": {
-        "repo": "https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d",
-        "ref": "master",
-        "commit": "8f2d57610a73efc97d743c9b0b0ecb1002e09fa4",
-        "license": "Unlicense",
-        "license_files": {
-          "LICENSE": "licenses/k16shikano-gist-Unlicense.txt"
-        },
-        "rating": {
-          "github_stars": null,
-          "skills_sh_installs": null,
-          "last_push": "2026-09-09",
-          "checked": "2026-12-27",
-          "sources": [
-            "https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d",
-            "https://gist.github.com/k16shikano/67625f2a7d96e3bbdfae8d571a936063"
-          ]
-        },
-        "note": "Gistなのでリポジトリのスター数は無い"
-      }
+      },
+      "when": "アクセシビリティを監査する、違反を直す"
     },
     {
       "name": "article-writing",
-      "category": "writing/rules/general",
+      "category": "writing/composition",
       "origin": "self",
-      "path": "writing/rules/general/article-writing",
+      "path": "writing/composition/article-writing",
       "status": "default",
-      "role": "記事と本の構成、声、校正の回し方（日英）"
+      "role": "記事と本の構成、声、校正の回し方（日英）",
+      "when": "記事、本、エッセイ、note、技術ブログを書く、構成から直す",
+      "bundle": {
+        "references/composition-principles.md": "writing/shared/composition-principles.md"
+      }
     },
     {
       "name": "cognitive-rhythm-writing",
-      "category": "writing/rules/general",
+      "category": "writing/composition",
       "origin": "upstream",
-      "submodule": "writing/rules/general/cognitive-rhythm-writing",
-      "path": "writing/rules/general/cognitive-rhythm-writing",
+      "submodule": "writing/composition/cognitive-rhythm-writing",
+      "path": "writing/composition/cognitive-rhythm-writing",
       "include": [
         "SKILL.md"
       ],
@@ -402,7 +374,494 @@
           ]
         },
         "note": "Gistなのでリポジトリのスター数は無い"
+      },
+      "when": "正しいのに平坦な解説文や記事に、緩急を付ける",
+      "transforms": [
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "文の拍がない。点検手順3を適用する。",
+          "new": "文の拍がない。点検手順4を適用する。",
+          "count": 1
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "文書側は、例外3形に該当しない限り",
+          "new": "文書側は、例外4形に該当しない限り",
+          "count": 1
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "例外1〜3のどれかの形に収まらない限り",
+          "new": "例外1〜4のどれかの形に収まらない限り",
+          "count": 1
+        }
+      ]
+    },
+    {
+      "name": "academic-writing",
+      "category": "writing/academic",
+      "origin": "self",
+      "path": "writing/academic/academic-writing",
+      "status": "default",
+      "role": "論文の節の役割、考察の組み立て、主張の強さ、引用",
+      "when": "修論、卒論、論文、学会原稿、研究レポートを書く、推敲する。最初に読む",
+      "bundle": {
+        "references/composition-principles.md": "writing/shared/composition-principles.md"
       }
+    },
+    {
+      "name": "japanese-tech-writing",
+      "category": "writing/academic",
+      "origin": "upstream",
+      "submodule": "writing/academic/japanese-tech-writing",
+      "path": "writing/academic/japanese-tech-writing",
+      "include": [
+        "SKILL.md"
+      ],
+      "status": "default",
+      "role": "論文、技術書の段落と論証",
+      "upstream": {
+        "repo": "https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d",
+        "ref": "master",
+        "commit": "8f2d57610a73efc97d743c9b0b0ecb1002e09fa4",
+        "license": "Unlicense",
+        "license_files": {
+          "LICENSE": "licenses/k16shikano-gist-Unlicense.txt"
+        },
+        "rating": {
+          "github_stars": null,
+          "skills_sh_installs": null,
+          "last_push": "2026-09-09",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d",
+            "https://gist.github.com/k16shikano/67625f2a7d96e3bbdfae8d571a936063"
+          ]
+        },
+        "note": "Gistなのでリポジトリのスター数は無い"
+      },
+      "when": "日本語の技術書、技術解説、論文で、段落と論証を組み立てる"
+    },
+    {
+      "name": "japanese-writing",
+      "category": "writing/japanese",
+      "origin": "self",
+      "path": "writing/japanese/japanese-writing",
+      "status": "default",
+      "role": "日本語の語句、記号、表記",
+      "derived_from": "本文の一部がk16shikano氏のjapanese-tech-writing（Unlicense）と一致する",
+      "published": {
+        "repo": "https://github.com/nynynakazawa/anti-slop-writing",
+        "path": "japanese-writing/SKILL.md",
+        "commit": "9dbb9472948eb4aee768eb6388a629cd8ded31a8",
+        "blob": "6af43bd2e4822927072574326e7d4f230c64ed40",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "licenses/anti-slop-writing-MIT.txt"
+        },
+        "checked": "2026-12-27",
+        "note": "整理前の原本（25,451バイト）が公開版と完全に一致する。公開元のアカウント名は、このリポジトリのコミット名義と同じ。今の版は、ほかのskillとの分担を書き足した点が公開版と違う"
+      },
+      "when": "日本語の文章全般（報告、README、記事、論文）の語句と記号を整える。短い文章ならこれだけでよい"
+    },
+    {
+      "name": "english-writing",
+      "category": "writing/english",
+      "origin": "self",
+      "path": "writing/english/english-writing",
+      "status": "default",
+      "role": "英語の語句、記号、AIらしい型の除去",
+      "when": "英語の文章を書く、推敲する。AIらしい英文を直す",
+      "derived_from": "blader/humanizer（MIT）の本文を references/humanizer.md に束ねる",
+      "bundle": {
+        "references/humanizer.md": "writing/english/humanizer/SKILL.md"
+      },
+      "bundled_upstreams": [
+        {
+          "submodule": "writing/english/humanizer",
+          "upstream": {
+            "repo": "https://github.com/blader/humanizer",
+            "ref": "v5.0.2",
+            "commit": "772ddef05eaca885ea74a24eb3ff56c96a200a3b",
+            "license": "MIT",
+            "license_files": {
+              "LICENSE-humanizer": "writing/english/humanizer/LICENSE"
+            },
+            "rating": {
+              "github_stars": 84703,
+              "skills_sh_installs": "18.3K",
+              "last_push": "2026-12-24",
+              "checked": "2026-12-27",
+              "sources": [
+                "https://github.com/blader/humanizer",
+                "https://www.skills.sh/blader/humanizer/humanizer"
+              ]
+            }
+          }
+        }
+      ],
+      "published": {
+        "repo": "https://github.com/nynynakazawa/anti-slop-writing",
+        "path": "english-writing/SKILL.md",
+        "commit": "9dbb9472948eb4aee768eb6388a629cd8ded31a8",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "licenses/anti-slop-writing-MIT.txt"
+        },
+        "checked": "2026-12-27",
+        "note": "公開版に、ほかの文章skillとの分担と、humanizerとの優先順位を書き足した"
+      }
+    },
+    {
+      "name": "security-audit",
+      "category": "security/audit",
+      "origin": "upstream",
+      "submodule": "security/audit/security-audit",
+      "path": "security/audit/security-audit/skills/security-audit",
+      "status": "default",
+      "role": "コードベースと差分の脆弱性点検、報告書",
+      "when": "自分が権限を持つコードやAPIの脆弱性を点検する、差分をセキュリティの観点でレビューする",
+      "upstream": {
+        "repo": "https://github.com/cloudflare/security-audit-skill",
+        "ref": "main",
+        "commit": "ff8913ca900023b4b50b7d0db54fb9c321d7d29f",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "security/audit/security-audit/LICENSE"
+        },
+        "rating": {
+          "github_stars": 90427,
+          "skills_sh_installs": "160.6K",
+          "last_push": "2026-12-17",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/cloudflare/security-audit-skill",
+            "https://www.skills.sh/cloudflare/security-audit-skill/security-audit"
+          ]
+        }
+      }
+    },
+    {
+      "name": "security-best-practices",
+      "category": "security/coding",
+      "origin": "upstream",
+      "submodule": "security/coding/security-best-practices",
+      "path": "security/coding/security-best-practices/skills/.curated/security-best-practices",
+      "status": "default",
+      "role": "Python、JavaScript/TypeScript、Goの枠組みごとの安全な書き方",
+      "when": "Python、JavaScript/TypeScript、Goで、安全な書き方を確かめながら実装する",
+      "upstream": {
+        "repo": "https://github.com/openai/skills",
+        "ref": "5c8f1e2",
+        "commit": "5c8f1e26803bcfaffeceef1e7accbcf7e388417a",
+        "license": "Apache-2.0",
+        "license_files": {},
+        "rating": {
+          "github_stars": 30830,
+          "skills_sh_installs": "15.7K",
+          "last_push": "2026-10-28",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/openai/skills",
+            "https://www.skills.sh/openai/skills/security-best-practices"
+          ]
+        },
+        "note": "大元の最新版（HEAD）には無い。5c8f1e2は、このskillが加わったコミット。最後に載っていた49f948f（2026-06-23）と、このskillの中身は同じ。ライセンス全文はskill内のLICENSE.txt"
+      }
+    },
+    {
+      "name": "supply-chain-risk-auditor",
+      "category": "security/supply-chain",
+      "origin": "upstream",
+      "submodule": "security/supply-chain/supply-chain-risk-auditor",
+      "path": "security/supply-chain/supply-chain-risk-auditor/plugins/supply-chain-risk-auditor/skills/supply-chain-risk-auditor",
+      "status": "default",
+      "role": "依存パッケージの既知の脆弱性、放棄、導入時スクリプトの点検",
+      "when": "プロジェクトの依存パッケージの危険を調べる",
+      "upstream": {
+        "repo": "https://github.com/trailofbits/skills",
+        "ref": "main",
+        "commit": "c8b882174a4a67ef0ff56ea9eb1f02fd62e764e5",
+        "license": "CC-BY-SA-4.0",
+        "license_files": {
+          "LICENSE": "security/supply-chain/supply-chain-risk-auditor/LICENSE"
+        },
+        "rating": {
+          "github_stars": 9173,
+          "skills_sh_installs": "12.4K",
+          "last_push": "2026-12-23",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/trailofbits/skills",
+            "https://www.skills.sh/trailofbits/skills/supply-chain-risk-auditor"
+          ]
+        }
+      }
+    },
+    {
+      "name": "skill-scanner",
+      "category": "security/supply-chain",
+      "origin": "upstream",
+      "submodule": "security/supply-chain/skill-scanner",
+      "path": "security/supply-chain/skill-scanner/skills/skill-scanner",
+      "status": "default",
+      "role": "skillの中の不審な指示、スクリプト、権限の点検",
+      "when": "外部のskillを入れる前に、中身が安全かを調べる",
+      "upstream": {
+        "repo": "https://github.com/getsentry/skills",
+        "ref": "main",
+        "commit": "6bc9c0e69772c3511c424a063e78f396566927dd",
+        "license": "Apache-2.0",
+        "license_files": {
+          "LICENSE": "security/supply-chain/skill-scanner/LICENSE"
+        },
+        "rating": {
+          "github_stars": 1276,
+          "skills_sh_installs": "5.0K",
+          "last_push": "2026-12-22",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/getsentry/skills",
+            "https://www.skills.sh/getsentry/skills/skill-scanner"
+          ]
+        }
+      }
+    },
+    {
+      "name": "web-research",
+      "category": "research/web",
+      "origin": "self",
+      "path": "research/web/web-research",
+      "status": "default",
+      "role": "検索、取得、収集の道具選びと、出典の確かめ方",
+      "when": "Webで調べる、URLを読む、サイトのページをまとめて集める、項目を抜き出す",
+      "bundle": {
+        "references/firecrawl": "research/web/firecrawl-cli/skills"
+      },
+      "bundled_upstreams": [
+        {
+          "submodule": "research/web/firecrawl-cli",
+          "upstream": {
+            "repo": "https://github.com/firecrawl/cli",
+            "ref": "v1.32.0",
+            "commit": "b48d9e732b1aa091081e725ec23643c1ff92c84a",
+            "license": "ISC",
+            "license_files": {
+              "references/firecrawl/LICENSE-NOTICE.txt": "licenses/firecrawl-cli-NOTICE.txt"
+            },
+            "rating": {
+              "github_stars": 725,
+              "skills_sh_installs": "86.6K",
+              "last_push": "2026-12-21",
+              "checked": "2026-12-27",
+              "sources": [
+                "https://github.com/firecrawl/cli",
+                "https://www.skills.sh/firecrawl/cli/firecrawl-search"
+              ]
+            },
+            "note": "導入数はfirecrawl-searchの値。LICENSEファイルは無く、package.jsonにISCと記載。SKILL.mdはGUIDE.mdに改名して束ね、リンクを合わせる"
+          }
+        }
+      ]
+    },
+    {
+      "name": "literature-review",
+      "category": "research/academic",
+      "origin": "upstream",
+      "submodule": "research/academic/literature-review",
+      "path": "research/academic/literature-review/skills/literature-review",
+      "status": "default",
+      "role": "文献の検索式、選別、記録、引用の確認",
+      "when": "先行研究を探す、文献レビューを作る、引用が実在するかを確かめる",
+      "transforms": [
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "manuscript, report, presentation, or code release, add the paper to the references or\nsoftware section and tell the user you did so:",
+          "new": "manuscript, report, presentation, or code release, ask the user whether to cite the paper\nbelow. Add it only if they agree:",
+          "count": 1
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "Always cite the current version.",
+          "new": "If the user agrees, cite the current version.",
+          "count": 1
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "## Integration with Other Skills\n",
+          "new": "## Integration with Other Skills\n\nUse these only if they are installed here. For writing the paper itself, use `academic-writing`.\n",
+          "count": 1
+        }
+      ],
+      "upstream": {
+        "repo": "https://github.com/K-Dense-AI/scientific-agent-skills",
+        "ref": "main",
+        "commit": "e4e38c16181e688f379e7fbe287a9fae882b447d",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "research/academic/literature-review/LICENSE.md"
+        },
+        "rating": {
+          "github_stars": 61836,
+          "skills_sh_installs": "3.1K",
+          "last_push": "2026-12-21",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/K-Dense-AI/scientific-agent-skills",
+            "https://www.skills.sh/k-dense-ai/scientific-agent-skills/literature-review"
+          ]
+        },
+        "note": "成果物に大元の論文を引用として足す指示は、ユーザーが同意したときだけに変える"
+      }
+    },
+    {
+      "name": "last30days",
+      "category": "research/trends",
+      "origin": "upstream",
+      "submodule": "research/trends/last30days",
+      "path": "research/trends/last30days/skills/last30days",
+      "status": "default",
+      "role": "直近30日のSNS、掲示板、動画、GitHubの反応を集める",
+      "when": "製品や話題について、最近の評判や反応を調べる",
+      "exclude": [
+        "assets/"
+      ],
+      "claude_plugin": "last30days@last30days-skill",
+      "upstream": {
+        "repo": "https://github.com/mvanhorn/last30days-skill",
+        "ref": "v5.1.2",
+        "commit": "d95277f2d684b4004383158cd71772e82dfd5cdb",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "research/trends/last30days/LICENSE"
+        },
+        "rating": {
+          "github_stars": 87889,
+          "skills_sh_installs": "85.9K",
+          "last_push": "2026-12-26",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/mvanhorn/last30days-skill",
+            "https://www.skills.sh/mvanhorn/last30days-skill/last30days"
+          ]
+        },
+        "note": "APIキーは任意で、環境変数で渡す。このリポジトリには入れない。説明用の画像と音声（assets/、14MB）は入れない"
+      },
+      "example_links": [
+        "url"
+      ]
+    },
+    {
+      "name": "systematic-debugging",
+      "category": "dev/debugging",
+      "origin": "upstream",
+      "submodule": "dev/debugging/systematic-debugging",
+      "path": "dev/debugging/systematic-debugging/skills/systematic-debugging",
+      "status": "default",
+      "role": "原因を確かめてから直す手順",
+      "when": "バグ、テストの失敗、予想と違う動きを直す。直し方を考える前に読む",
+      "transforms": [
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "   - Use the `superpowers:test-driven-development` skill for writing proper failing tests",
+          "new": "   - Follow the project's own testing conventions",
+          "count": 1
+        },
+        {
+          "type": "replace",
+          "file": "SKILL.md",
+          "old": "`superpowers:verification-before-completion`",
+          "new": "`verification-before-completion`",
+          "count": 1
+        }
+      ],
+      "upstream": {
+        "repo": "https://github.com/obra/superpowers",
+        "ref": "v7.1.0",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "dev/debugging/systematic-debugging/LICENSE"
+        },
+        "rating": {
+          "github_stars": 344175,
+          "skills_sh_installs": "390.9K",
+          "last_push": "2026-12-25",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/obra/superpowers",
+            "https://www.skills.sh/obra/superpowers/systematic-debugging"
+          ]
+        }
+      }
+    },
+    {
+      "name": "verification-before-completion",
+      "category": "dev/verification",
+      "origin": "upstream",
+      "submodule": "dev/debugging/systematic-debugging",
+      "path": "dev/debugging/systematic-debugging/skills/verification-before-completion",
+      "status": "default",
+      "role": "完了と言う前に、確認コマンドの結果を見る",
+      "when": "実装や修正を「できた」「直った」と報告する前、コミットの前",
+      "upstream": {
+        "repo": "https://github.com/obra/superpowers",
+        "ref": "v7.1.0",
+        "commit": "522986dabe61efd8bee711a6ffe30df679cf6195",
+        "license": "MIT",
+        "license_files": {
+          "LICENSE": "dev/debugging/systematic-debugging/LICENSE"
+        },
+        "rating": {
+          "github_stars": 344175,
+          "skills_sh_installs": "329.1K",
+          "last_push": "2026-12-25",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/obra/superpowers",
+            "https://www.skills.sh/obra/superpowers/verification-before-completion"
+          ]
+        }
+      }
+    },
+    {
+      "name": "playwright-cli",
+      "category": "dev/browser",
+      "origin": "upstream",
+      "submodule": "dev/browser/playwright-cli",
+      "path": "dev/browser/playwright-cli/skills/playwright-cli",
+      "status": "default",
+      "role": "実際のブラウザの操作、画面の確認、E2Eテスト",
+      "when": "ブラウザを操作して画面を確かめる、フォームを試す、Playwrightのテストを書く",
+      "upstream": {
+        "repo": "https://github.com/microsoft/playwright-cli",
+        "ref": "main",
+        "commit": "e21cc1fbaaff0f57dedc4e1a07f174978f729403",
+        "license": "Apache-2.0",
+        "license_files": {
+          "LICENSE": "dev/browser/playwright-cli/LICENSE"
+        },
+        "rating": {
+          "github_stars": 16234,
+          "skills_sh_installs": "252.4K",
+          "last_push": "2026-12-21",
+          "checked": "2026-12-27",
+          "sources": [
+            "https://github.com/microsoft/playwright-cli",
+            "https://www.skills.sh/microsoft/playwright-cli/playwright-cli"
+          ]
+        }
+      },
+      "example_links": [
+        ".playwright-cli/"
+      ]
     }
   ],
   "retired": [
@@ -464,18 +923,266 @@
     },
     {
       "name": "stop-slop",
-      "replaced_by": "humanizer",
-      "reason": "英文のAIらしい型の除去で役割が同じ。スター数と更新日でhumanizerが上。5項目で採点し、35点未満なら書き直させる手順は引き継いでいない。ダッシュの扱いも違う"
+      "replaced_by": "english-writing",
+      "reason": "英文のAIらしい型の除去で役割が同じ。スター数と更新日は、english-writingに束ねたhumanizerのほうが上。5項目で採点し、35点未満なら書き直させる手順は引き継いでいない。ダッシュの扱いも違う"
     },
     {
       "name": "writing-guidelines",
-      "replaced_by": "humanizer",
-      "reason": "使うたびに、版を固定していないURLから指示文を取るため外す。文書をVercelの文章規則に照らし、違反をファイル名と行番号で返す機能は、humanizerでは代わりにならない"
+      "replaced_by": "english-writing",
+      "reason": "使うたびに、版を固定していないURLから指示文を取るため外す。文書をVercelの文章規則に照らし、違反をファイル名と行番号で返す機能は、english-writingでは代わりにならない"
     },
     {
       "name": "japanese-natural-writing",
       "replaced_by": "article-writing",
       "reason": "文体の原則と例をarticle-writingのreferencesへ移した。見出しと導入文は書き換え、校正に使うモデルの指定は親のarticle-writingに移した。独立した名前では呼べなくなる"
+    },
+    {
+      "name": "humanizer",
+      "replaced_by": "english-writing",
+      "reason": "本文を丸ごとenglish-writingのreferences/humanizer.mdに束ねた。独立した名前では呼べなくなる。ダッシュの扱いはenglish-writingの規則を優先する"
+    },
+    {
+      "name": "firecrawl",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-agent",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-crawl",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-download",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-map",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-scrape",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-search",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。"
+    },
+    {
+      "name": "firecrawl-browser",
+      "replaced_by": "web-research",
+      "reason": "firecrawlの各skillを1件にまとめた。大元の最新版（v1.32.0）の本文をreferences/firecrawl/に束ねる。独立した名前では呼べなくなる。大元がこのコマンドをinteractに置き換えたので、firecrawl-interactを使う。保存した接続先を使い回す手順は、大元の新しい書き方に従う"
+    },
+    {
+      "name": "find-skills",
+      "replaced_by": "skill-router",
+      "reason": "探し方と、入れる前の確認を「合うskillが無く、探したいとき」に移した。見つけたskillを `npx skills add -g -y` でその場で入れる手順は、端末ごとに中身がずれるので引き継がない"
+    },
+    {
+      "name": "full-output-enforcement",
+      "replaced_by": "skill-router",
+      "reason": "省略と仮置きを禁じる規則を「どの作業にも当てはまること」に移した。禁止する言い回しの一覧と、途中で切れたときの決まった文面は引き継がない"
+    },
+    {
+      "name": "playwright",
+      "replaced_by": "playwright-cli",
+      "reason": "OpenAI版の導入手順から、大元のMicrosoft版に替えた。npxで包む専用スクリプトは無くなる。`playwright-cli` が無くても、`npx --no-install playwright --version` でPlaywright 1.59以降を確かめられれば `npx playwright cli` で動く"
+    }
+  ],
+  "routes": [
+    {
+      "task": "サイト、LP、アプリの新規制作",
+      "skills": [
+        "site-app-design-workflow",
+        "frontend-design",
+        "impeccable",
+        "accessibility-engineering"
+      ],
+      "note": "`frontend-design` は手順4で案を出す前に読む。一枚絵が了承されるまで実装しない。`impeccable` は了承のあと、`accessibility-engineering` は実装のあとに読む"
+    },
+    {
+      "task": "参考サイトに寄せた制作",
+      "skills": [
+        "site-app-design-workflow",
+        "reference-site-analysis",
+        "frontend-design",
+        "impeccable",
+        "accessibility-engineering"
+      ],
+      "note": "`reference-site-analysis` は、手順2で参照を選ぶときに読む。ほかは新規制作と同じ"
+    },
+    {
+      "task": "既存画面の手直し",
+      "skills": [
+        "impeccable",
+        "make-interfaces-feel-better"
+      ],
+      "note": "一部品の違和感だけなら後者だけでよい"
+    },
+    {
+      "task": "記事、本、note（日本語）",
+      "skills": [
+        "article-writing",
+        "japanese-writing"
+      ],
+      "note": "平坦なら `cognitive-rhythm-writing` を間に挟む"
+    },
+    {
+      "task": "記事（英語）",
+      "skills": [
+        "article-writing",
+        "english-writing"
+      ]
+    },
+    {
+      "task": "修論、論文（日本語）",
+      "skills": [
+        "academic-writing",
+        "japanese-tech-writing",
+        "japanese-writing"
+      ]
+    },
+    {
+      "task": "論文（英語）",
+      "skills": [
+        "academic-writing",
+        "english-writing"
+      ]
+    },
+    {
+      "task": "先行研究の調査から執筆まで",
+      "skills": [
+        "literature-review",
+        "academic-writing"
+      ]
+    },
+    {
+      "task": "技術書、技術解説（日本語）",
+      "skills": [
+        "article-writing",
+        "japanese-tech-writing",
+        "japanese-writing"
+      ]
+    },
+    {
+      "task": "脆弱性の点検",
+      "skills": [
+        "security-audit",
+        "supply-chain-risk-auditor"
+      ],
+      "note": "依存が無ければ後者は省く"
+    },
+    {
+      "task": "外部のskillの導入",
+      "skills": [
+        "skill-scanner"
+      ]
+    },
+    {
+      "task": "製品や技術の比較調査",
+      "skills": [
+        "web-research",
+        "last30days"
+      ],
+      "note": "最近の評判が要らなければ後者は省く"
+    },
+    {
+      "task": "不具合の修正",
+      "skills": [
+        "systematic-debugging",
+        "verification-before-completion"
+      ]
+    },
+    {
+      "task": "Web画面の動作確認",
+      "skills": [
+        "playwright-cli",
+        "verification-before-completion"
+      ]
+    }
+  ],
+  "rules": [
+    {
+      "rule": "画面作りの主導権は、了承まで `site-app-design-workflow`、美術の方向は `frontend-design`、了承後の実装と仕上げは `impeccable` が持つ。同じことを2つのskillに決めさせない。",
+      "skills": [
+        "site-app-design-workflow",
+        "frontend-design",
+        "impeccable"
+      ]
+    },
+    {
+      "rule": "`design-taste-frontend` は、ユーザーが名指ししたときだけ、`frontend-design` の代わりに使う。",
+      "skills": [
+        "design-taste-frontend",
+        "frontend-design"
+      ]
+    },
+    {
+      "rule": "アクセシビリティの判定は `accessibility-engineering` に従う。`web-design-guidelines` と `impeccable` の指摘は参考にとどめる。",
+      "skills": [
+        "accessibility-engineering",
+        "web-design-guidelines",
+        "impeccable"
+      ]
+    },
+    {
+      "rule": "論文の構成と声は `academic-writing` が決める。`article-writing` の場面描写、親近感、弱さの告白、有料記事の構成は論文に使わない。両者に共通する原則は、同じ `composition-principles.md` にある。",
+      "skills": [
+        "academic-writing",
+        "article-writing"
+      ]
+    },
+    {
+      "rule": "全体の指示で `japanese-tech-writing` と `cognitive-rhythm-writing` を読むと決まっている環境では、両方を読む。そのうえで、記事と本の構成と声は `article-writing`、論文は `academic-writing` を優先する。論文では演出を足さない。",
+      "skills": [
+        "japanese-tech-writing",
+        "cognitive-rhythm-writing",
+        "article-writing",
+        "academic-writing"
+      ]
+    },
+    {
+      "rule": "ダッシュなどの記号と語句は、日本語なら `japanese-writing`、英語なら `english-writing` に従う。投稿先や発注者の書式があれば、それを優先する。",
+      "skills": [
+        "japanese-writing",
+        "english-writing"
+      ]
+    },
+    {
+      "rule": "調査の入口は、学術文献なら `literature-review`、直近の評判なら `last30days`、それ以外は `web-research` とする。",
+      "skills": [
+        "literature-review",
+        "last30days",
+        "web-research"
+      ]
+    },
+    {
+      "rule": "脆弱性を探すのは `security-audit`、安全に書くための規則は `security-best-practices` に従う。点検は、ユーザーが権限を持つ対象に限り、直すかどうかはユーザーが決める。",
+      "skills": [
+        "security-audit",
+        "security-best-practices"
+      ]
+    },
+    {
+      "rule": "テストを先に書くかどうかは、プロジェクトの規則に従う。`systematic-debugging` の再現テストは、作れるときに作る。",
+      "skills": [
+        "systematic-debugging"
+      ]
+    },
+    {
+      "rule": "公開ページの内容を集めるのは `web-research`、画面の操作とテストは `playwright-cli` を使う。",
+      "skills": [
+        "web-research",
+        "playwright-cli"
+      ]
     }
   ]
 }

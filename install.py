@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""文章系とデザイン系のskillを、manifest.jsonのとおりに全導入先へ入れる。
+"""skillを、manifest.jsonの分類のとおりに全導入先へ入れる。
 
   python3 install.py fetch                 submoduleを固定した版で取る
   python3 install.py verify                manifest、版、ライセンス、SKILL.mdを検査する
@@ -11,8 +11,11 @@
   python3 install.py apply                 適用する（置き換えた物は退避する）
   python3 install.py restore <退避ID>      そのapplyの前に戻す
   python3 install.py build <出力先>        submodule無しで使える配布用フォルダを作る
+  python3 install.py tree                  分類ツリーを出す（--write でREADME.mdとINDEX.mdに書く）
+  python3 install.py rules                 CLAUDE.mdとAGENTS.mdに、skill-routerを読む指示を足す（--dry-run、--remove）
 
 共通の絞り込み: --category writing/japanese  --skill NAME  --target ID  --with NAME  --without NAME
+非公開のskill集（オーバーレイ）があれば一緒に入れる: --overlay <フォルダ>、または --overlay none
 標準ライブラリだけで動く（Python 3.8以上）。
 
 終了コード: 0=済んだ、1=差分や問題がある、2=エラーで止まった、3=一部だけ済み、触っていない物が残っている
@@ -40,6 +43,8 @@ ROOT = Path(__file__).resolve().parent
 MARKER = ".skill-source.json"
 MANAGED_BY = "writing-design-skills"
 IGNORE = {".git", ".DS_Store", "__pycache__"}
+TREE = ("<!-- tree:begin -->", "<!-- tree:end -->")
+RULES = ("<!-- skills:begin -->", "<!-- skills:end -->")
 
 
 class Fail(Exception):
@@ -48,9 +53,43 @@ class Fail(Exception):
 
 # ---------------------------------------------------------------- 読み込みと描画
 
-def load_manifest():
+def find_overlay(choice):
+    """非公開のskill集の場所。指定、環境変数、配布物の中、隣のフォルダの順に探す。無ければNone。"""
+    choice = choice or os.environ.get("SKILLS_OVERLAY")
+    if choice == "none":
+        return None
+    if choice:
+        if not (Path(expand(choice)) / "manifest.json").is_file():
+            raise Fail(f"オーバーレイにmanifest.jsonが無い: {choice}")
+        return Path(expand(choice)).resolve()
+    for p in (ROOT / "overlay", ROOT.with_name(ROOT.name + "-private")):
+        if (p / "manifest.json").is_file():
+            return p
+    return None
+
+
+def load_manifest(overlay=None):
+    """公開分と非公開分のmanifestを1つにする。skillごとに、どちらの物かを _root に持つ。"""
     with open(ROOT / "manifest.json", encoding="utf-8") as f:
-        return json.load(f)
+        m = json.load(f)
+    for s in m["skills"]:
+        s["_root"] = str(ROOT)
+    m["_roots"] = [str(ROOT)]
+    if overlay is None:
+        return m
+    with open(overlay / "manifest.json", encoding="utf-8") as f:
+        extra = json.load(f)
+    m["_roots"].append(str(overlay))
+    taken = {s["name"] for s in m["skills"]}
+    for s in extra["skills"]:
+        if s["name"] in taken:
+            raise Fail(f"オーバーレイと公開分で名前が重なっている: {s['name']}")
+        m["skills"].append(dict(s, _root=str(overlay)))
+    for c, label in extra["categories"].items():
+        m["categories"].setdefault(c, label)
+    for key in ("retired", "routes", "rules"):
+        m[key] = m.get(key, []) + extra.get(key, [])
+    return m
 
 
 def read_tree(base):
@@ -108,19 +147,48 @@ def transform(files, rule, name):
     files[rel] = (text.encode("utf-8"), executable)
 
 
-def render(skill, variant):
-    """導入する中身を作る。distがあればそれを使い、無ければリポジトリとsubmoduleから作る。"""
+def upstreams(skill):
+    """このskillが使う大元のすべて。(submoduleの場所, 記録) を、本体、束ねた物の順に並べる。"""
+    own = [(skill["submodule"], skill["upstream"])] if skill["origin"] == "upstream" else []
+    return own + [(b["submodule"], b["upstream"]) for b in skill.get("bundled_upstreams", [])]
+
+
+def bundle(files, skill, root):
+    """リポジトリの別の場所にあるファイルを、skillの中に束ねる。"""
+    for dest, src in skill.get("bundle", {}).items():
+        if (root / src).is_file():
+            files[dest] = ((root / src).read_bytes(), False)
+            continue
+        if not (root / src).is_dir():
+            raise Fail(f"{skill['name']}: 束ねる物が無い: {src}。先に python3 install.py fetch を実行する")
+        for rel, (data, executable) in read_tree(root / src).items():
+            # SKILL.mdのまま入れると、下のフォルダまで探すエージェントが別のskillとして一覧に出す
+            folder, _, name = rel.rpartition("/")
+            if name.endswith(".md"):
+                data = re.sub(rb"(\]\([^)\s]*)\bSKILL\.md", rb"\1GUIDE.md", data)
+            name = "GUIDE.md" if name == "SKILL.md" else name
+            files["/".join(x for x in (dest, folder, name) if x)] = (data, executable)
+
+
+def between(text, marks, body):
+    """印の間を差し替える。印が無ければNone。"""
+    i, j = text.find(marks[0]), text.find(marks[1])
+    return text[:i + len(marks[0])] + "\n" + body.strip("\n") + "\n" + text[j:] if 0 <= i < j else None
+
+
+def source_files(skill, variant):
+    root = Path(skill["_root"])
     has_variant = variant in skill.get("variants", {})
-    dist = ROOT / "dist" / (f"{skill['name']}@{variant}" if has_variant else skill["name"])
-    if (ROOT / "dist").is_dir():
+    if (root / "dist").is_dir():
+        dist = root / "dist" / (f"{skill['name']}@{variant}" if has_variant else skill["name"])
         if not dist.is_dir():
             raise Fail(f"{skill['name']}: 配布物に含まれていない")
         files = read_tree(dist)
         marker = json.loads(files[MARKER][0])
         if marker["digest"] != digest(files):
             raise Fail(f"{skill['name']}: 配布物の中身がハッシュと合わない")
-        return files
-    source = ROOT / (skill["variants"][variant] if has_variant else skill["path"])
+        return files, marker
+    source = root / (skill["variants"][variant] if has_variant else skill["path"])
     if not (source / "SKILL.md").is_file():
         extra = f" --with {skill['name']}" if skill["status"] == "optional" else ""
         raise Fail(f"{skill['name']}: 本体が無い。先に python3 install.py fetch{extra} を実行する")
@@ -130,20 +198,148 @@ def render(skill, variant):
         missing = set(skill["include"]) - set(files)
         if missing:
             raise Fail(f"{skill['name']}: includeのファイルが無い: {sorted(missing)}")
-    source_info = skill.get("upstream") or skill.get("published") or {}
-    for rel, src in source_info.get("license_files", {}).items():
-        files[rel] = ((ROOT / src).read_bytes(), False)
+    for pattern in skill.get("exclude", []):
+        kept = {k: v for k, v in files.items() if not k.startswith(pattern)}
+        if len(kept) == len(files):
+            raise Fail(f"{skill['name']}: excludeに当たるファイルが無い: {pattern}")
+        files = kept
+    bundle(files, skill, root)
+    for info in [skill.get("published", {}), *(u for _, u in upstreams(skill))]:
+        for rel, src in info.get("license_files", {}).items():
+            files[rel] = ((root / src).read_bytes(), False)
     for rule in skill.get("transforms", []):
         transform(files, rule, skill["name"])
-    marker = {"managed_by": MANAGED_BY, "name": skill["name"], "origin": skill["origin"], "digest": digest(files)}
+    marker = {"managed_by": MANAGED_BY, "name": skill["name"], "origin": skill["origin"]}
     if skill["origin"] == "upstream":
         marker["upstream"] = {k: skill["upstream"][k] for k in ("repo", "ref", "commit", "license")}
-        marker["modified"] = bool(skill.get("transforms"))
+        marker["modified"] = bool(skill.get("transforms") or skill.get("exclude"))
     elif "published" in skill:
         marker["published"] = {k: skill["published"][k] for k in ("repo", "path", "commit", "license")}
         marker["modified"] = True
+    if skill.get("bundled_upstreams"):
+        marker["bundled"] = [{k: b["upstream"][k] for k in ("repo", "ref", "commit", "license")} for b in skill["bundled_upstreams"]]
+    return files, marker
+
+
+def render(skill, variant, manifest):
+    """導入する中身を作る。distがあればそれを使い、無ければリポジトリとsubmoduleから作る。"""
+    files, marker = source_files(skill, variant)
+    if skill.get("tree"):
+        text = between(files["SKILL.md"][0].decode("utf-8"), TREE, router_tree(manifest))
+        if text is None:
+            raise Fail(f"{skill['name']}: ツリーを入れる印が無い")
+        files["SKILL.md"] = (text.encode("utf-8"), False)
+    marker = {**{k: v for k, v in marker.items() if k != "digest"}, "digest": digest(files)}
     files[MARKER] = ((json.dumps(marker, ensure_ascii=False, indent=2) + "\n").encode(), False)
     return files
+
+
+# ---------------------------------------------------------------- 分類ツリー
+
+def branches(manifest, skills):
+    """分類の順に (深さ, カテゴリ, 名前, その直下のskill) を返す。skillの無い枝は出さない。"""
+    used = {s["category"] for s in skills}
+    for c, label in manifest["categories"].items():
+        if any(u == c or u.startswith(c + "/") for u in used):
+            yield c.count("/"), c, label, [s for s in skills if s["category"] == c]
+
+
+def guide(manifest, names):
+    """重ねる順番と、食い違ったときの決まり。入れていないskillが出てくる行は省く。"""
+    out = ["", "### 重ねる順番", "", "| 作業 | 読む順 |", "|---|---|"]
+    out += [f"| {r['task']} | {' → '.join('`' + n + '`' for n in r['skills'])}{'。' + r['note'] if r.get('note') else ''} |"
+            for r in manifest["routes"] if set(r["skills"]) <= names]
+    out += ["", "### 食い違ったとき", "", "ユーザーの指示、プロジェクトの規則、下の決まり、各skillの本文の順に従う。", ""]
+    out += [f"- {r['rule']}" for r in manifest["rules"] if set(r["skills"]) <= names]
+    return out
+
+
+def router_tree(manifest):
+    skills = [s for s in manifest["skills"] if s["name"] in manifest["_installed"]]
+    out = []
+    for depth, c, label, here in branches(manifest, skills):
+        out.append(f"{'  ' * depth}- **{c.split('/')[-1]}** {label}")
+        out += [f"{'  ' * (depth + 1)}- `{s['name']}`：{s['when']}" for s in here]
+    return "\n".join(out + guide(manifest, {s["name"] for s in skills}))
+
+
+def drawn_tree(manifest):
+    """READMEに載せる、罫線つきのツリー。"""
+    children = {}
+    for depth, c, label, here in branches(manifest, manifest["skills"]):
+        children.setdefault(c.rpartition("/")[0], []).append((c.split("/")[-1] + "/", label, c))
+        for s in here:
+            source = "、".join(re.sub(r"^https://(?:gist\.)?github\.com/", "", u["repo"]) if "gist." not in u["repo"] else "k16shikano氏のGist"
+                              for _, u in upstreams(s))
+            kind = ("自作" if s["origin"] == "self" else "大元 " + source) + (f"（{source} を束ねる）" if s["origin"] == "self" and source else "")
+            children.setdefault(c, []).append((s["name"], kind + ("（任意導入）" if s["status"] == "optional" else ""), None))
+    lines = []
+
+    def draw(key, indent):
+        items = children.get(key, [])
+        for i, (name, note, sub) in enumerate(items):
+            last = i == len(items) - 1
+            head = "" if key == "" else indent + ("└─ " if last else "├─ ")
+            lines.append(f"{head}{name}".ljust(44) + note)
+            if sub:
+                draw(sub, "" if key == "" else indent + ("   " if last else "│  "))
+    draw("", "")
+    return "```text\n" + "\n".join(lines) + "\n```"
+
+
+def index_page(manifest, names=None):
+    """names は、案内に出してよいskill。片方のリポジトリだけの索引でも、もう片方の名前を含む行を落とさないために渡す。"""
+    out = ["# 分類の索引", "", "`python3 install.py tree --write` が `manifest.json` から作る。直接書き換えない。", ""]
+    for depth, c, label, here in branches(manifest, manifest["skills"]):
+        if depth == 0:
+            out += [f"## {c}（{label}）", ""]
+        for s in here:
+            def source(u):
+                return f"[{re.sub(r'^https://(?:gist[.])?github[.]com/', '', u['repo'])}]({u['repo']})（{u['license']}）"
+            made = "本文は自作" if s["origin"] == "self" else "大元は " + source(s["upstream"])
+            packed = "、".join(source(b["upstream"]) for b in s.get("bundled_upstreams", []))
+            opt = "。任意導入" if s["status"] == "optional" else ""
+            out += [f"### {s['name']}", "", f"分類: `{c}`（{label}）。{made}{'。束ねた外部資料は ' + packed if packed else ''}{opt}", "", f"- 使う場面: {s['when']}", f"- 役割: {s['role']}", ""]
+    names = names or {s["name"] for s in manifest["skills"]}
+    out += ["## 組み合わせ方"] + guide(manifest, names)
+    out += ["", "## 外した名前", "", "| 名前 | 代わり | 理由と、引き継がない機能 |", "|---|---|---|"]
+    out += [f"| `{r['name']}` | `{r['replaced_by']}` | {r['reason']} |" for r in manifest["retired"]]
+    return "\n".join(out) + "\n"
+
+
+def pages(manifest, root):
+    """manifestから作るファイル。{場所: 中身}"""
+    readme = root / "README.md"
+    text = between(readme.read_text(encoding="utf-8"), TREE, drawn_tree(manifest))
+    if text is None:
+        raise Fail(f"ツリーを入れる印が無い: {readme}")
+    return {readme: text, root / "INDEX.md": index_page(manifest)}
+
+
+def one_root(manifest, root):
+    """片方のリポジトリの分だけにしたmanifest。非公開分の名前、使う場面、決まりを、公開側に書かないため。"""
+    if len(manifest["_roots"]) == 1:
+        return manifest
+    if str(root) == str(ROOT):  # 絞り込むのではなく、公開分だけを読み直す。項目が増えても漏れない
+        return dict(load_manifest(), _installed=manifest["_installed"])
+    return dict(manifest, skills=[s for s in manifest["skills"] if s["_root"] == str(root)])
+
+
+def cmd_tree(manifest, args):
+    if not args.write:
+        print(router_tree(manifest))
+        return 0
+    for path, text in pages(load_manifest(), ROOT).items():
+        path.write_text(text, encoding="utf-8")
+        print(f"書いた: {path}")
+    for root in map(Path, manifest["_roots"][1:]):
+        m = one_root(manifest, root)
+        path = root / "INDEX.md"
+        extra = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
+        path.write_text(index_page(dict(m, routes=extra.get("routes", []), rules=extra.get("rules", []), retired=extra.get("retired", [])),
+                                   {s["name"] for s in manifest["skills"]}), encoding="utf-8")
+        print(f"書いた: {path}")
+    return 0
 
 
 def write_tree(files, dest):
@@ -158,6 +354,25 @@ def write_tree(files, dest):
 
 def in_category(category, wanted):
     return any(category == w or category.startswith(w.rstrip("/") + "/") for w in wanted)
+
+
+def installed(manifest, args):
+    """この環境に入る（入っている）skillの名前。ルーターのツリーはこれで作る。
+
+    一部だけを入れるときは、入れる物と、もう実体がある物だけにする。無い物を案内しないため。
+    """
+    names = {s["name"] for s in manifest["skills"]
+             if (s["status"] == "default" or s["name"] in args.with_) and s["name"] not in args.without and has_command(s)}
+    if args.command not in ("apply", "status", "diff") or not (args.skill or args.category):
+        return names
+    chosen = {s["name"] for s in select(manifest, args)[0]}
+    return {n for n in names if n in chosen or (hub_path(manifest) / n / "SKILL.md").is_file()}
+
+
+def has_command(skill):
+    """requiresのコマンドが無い端末では、そのskillは役に立たないので入れない。"""
+    c = skill.get("requires")
+    return not c or bool(shutil.which(c)) or os.access(expand(f"~/.local/bin/{c}"), os.X_OK)
 
 
 def select(manifest, args):
@@ -226,6 +441,22 @@ def desired(skill, target, manifest):
     return "link", os.path.relpath(hub, os.path.realpath(target["path"]))
 
 
+def has_plugin(target, plugin):
+    """同じ物がClaudeのプラグインで有効になっているか。両方入れると一覧に2回出る。"""
+    if not plugin or target["variant"] != "claude":
+        return False
+    try:
+        with open(target["path"].parent / "settings.json", encoding="utf-8") as f:
+            return json.load(f).get("enabledPlugins", {}).get(plugin) is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def belongs(skill, target):
+    """この導入先に入れる物か。"""
+    return has_command(skill) and not has_plugin(target, skill.get("claude_plugin"))
+
+
 def marker_of(path):
     try:
         with open(Path(path) / MARKER, encoding="utf-8") as f:
@@ -235,9 +466,13 @@ def marker_of(path):
         return None
 
 
-def known_digests():
-    with open(ROOT / "known-digests.json", encoding="utf-8") as f:
-        return json.load(f)
+def known_digests(roots=(ROOT,)):
+    out = {}
+    for root in roots:
+        with open(Path(root) / "known-digests.json", encoding="utf-8") as f:
+            for name, found in json.load(f).items():
+                out.setdefault(name, []).extend(found)
+    return out
 
 
 def current(path):
@@ -277,9 +512,18 @@ def same_tree(path, files):
 def plan(manifest, args):
     """実際に行うことをそのまま並べる。表示したあとで操作を変えない。"""
     chosen, retired = select(manifest, args)
-    known = known_digests()
+    known = known_digests(manifest["_roots"])
     force = getattr(args, "force_known_name", False)
-    actions = []
+    actions, cache = [], {}
+    if args.skill or args.category:  # 一部だけ足したときも、入っているルーターの案内をそろえる
+        chosen = chosen + [s for s in manifest["skills"] if s.get("tree") and s not in chosen and s["name"] in manifest["_installed"]
+                           and marker_of(hub_path(manifest) / s["name"])]
+
+    def rendered(s, variant):
+        key = (s["name"], variant if variant in s.get("variants", {}) else "default")
+        if key not in cache:
+            cache[key] = render(s, variant, manifest)
+        return cache[key]
 
     def settle(a, usual):
         if is_ours_or_known(a["path"], a["name"], known):
@@ -291,11 +535,21 @@ def plan(manifest, args):
 
     for t in targets(manifest, args):
         if t["alias_of"]:
-            actions.append(dict(op="alias", target=t))
+            real = dict(t, path=Path(t["alias_of"]))
+            split = [s["name"] for s in chosen if has_plugin(t, s.get("claude_plugin")) != has_plugin(real, s.get("claude_plugin"))]
+            actions.append(dict(op="alias", target=t, split=split))
             continue
         for s in chosen:
             path = t["path"] / s["name"]
-            files = render(s, t["variant"])
+            if not belongs(s, t):
+                if marker_of(path):  # 前に入れた物。今は要らないので、残すと二重に出るか、動かない
+                    a = dict(target=t, name=s["name"], path=path, kind=current(path), retiring=True,
+                             replaced_by="同じ物のプラグイン" if has_command(s) else "なし",
+                             reason="プラグインが有効になった" if has_command(s) else f"{s['requires']} がこの端末に無い")
+                    settle(a, "retire")
+                    actions.append(a)
+                continue
+            files = rendered(s, t["variant"])
             form, link = desired(s, t, manifest)
             kind = current(path)
             a = dict(target=t, name=s["name"], path=path, files=files, form=form, link=link, kind=kind)
@@ -360,6 +614,8 @@ def show(actions, verbose=True):
             last = t["path"]
         if a["op"] == "alias":
             print(f"  同じ場所  {t['alias_of']} へのリンクなので、そちらに従う")
+            if a["split"]:
+                print(f"  注意  {'、'.join(a['split'])} は、プラグインが片方の構成だけで有効なので、2回出るか、出ない構成がある。プラグインの有効と無効を両方でそろえる")
             continue
         if a["op"] == "ok" and not verbose:
             continue
@@ -738,6 +994,17 @@ def missing_parents(path):
     return out
 
 
+def cannot_write(todo):
+    """書き込めない場所。途中で止まらないよう、始める前に全部調べる。フォルダを移すには、そのフォルダ自身の権限も要る。"""
+    out = []
+    for a in todo:
+        p = Path(a["path"]).parent
+        while not os.path.lexists(p):
+            p = p.parent
+        out += [q for q in [p] + [a["path"]] * (a["kind"] == "dir") if not os.access(q, os.W_OK)]
+    return [str(p) for p in dict.fromkeys(out)]
+
+
 def prepare(todo, backup):
     """入れる物をすべて作り、元の状態を台帳に書く。ここではまだ導入先に触らない。"""
     entries, made = [], []
@@ -771,10 +1038,18 @@ def cmd_apply(manifest, args):
     if lost:
         raise Fail(f"{', '.join(lost)}: 実体が {hub_path(manifest)} に無い。--target に agents も加える")
     todo = [a for a in actions if a["op"] in ("add", "update", "retire")]
+    locked = cannot_write(todo)
+    if locked:
+        tops = sorted({str(a["target"]["path"]) for a in todo if str(a["path"]) in locked or str(a["target"]["path"]) in locked})
+        print(f"\n書き込めない場所が{len(locked)}か所ある（所有者が違う）:")
+        print("\n".join(f"  {p}" for p in locked[:10]))
+        print('直してから、もう一度動かす: sudo chown -R "$(id -un)" ' + " ".join(f"'{p}'" for p in tops or locked))
+        if not args.dry_run:
+            raise Fail("書き込めないので、何も変えずに止めた")
     if args.dry_run:
         partial = show_untouched(actions, "このまま適用すると一部だけになる。" if todo else "適用できる物は無い。")
         print("\ndry-run: 何も変更していない")
-        return 3 if partial else 0
+        return 3 if partial or locked else 0
     if not todo:
         partial = show_untouched(actions, "適用できる物は無い。")
         print("\n変更なし")
@@ -934,13 +1209,27 @@ def git(*cmd, cwd=ROOT):
     return subprocess.run(["git", *cmd], cwd=cwd, check=True, capture_output=True, text=True).stdout.strip()
 
 
+def has_commit(path, commit):
+    """固定した版がもう展開されているか。空のフォルダでは、親のリポジトリの版が返るので .git も見る。"""
+    try:
+        return (path / ".git").exists() and git("rev-parse", "HEAD", cwd=path) == commit
+    except subprocess.CalledProcessError:
+        return False
+
+
 def cmd_fetch(manifest, args):
     chosen, _ = select(manifest, args)
-    paths = [s["submodule"] for s in chosen if s["origin"] == "upstream"]
-    if paths:
-        subprocess.run(["git", "submodule", "update", "--init", "--checkout", "--depth", "1", "--jobs", "4", "--", *paths],
-                       cwd=ROOT, check=True)
-    print(f"{len(paths)}件を固定した版で用意した")
+    count = 0
+    for root in manifest["_roots"]:
+        wanted = {p: u["commit"] for s in chosen if s["_root"] == root for p, u in upstreams(s)}
+        if (Path(root) / "dist").is_dir():
+            continue
+        count += len(wanted)
+        paths = [p for p, commit in wanted.items() if not has_commit(Path(root) / p, commit)]
+        if paths:
+            subprocess.run(["git", "submodule", "update", "--init", "--checkout", "--depth", "1", "--jobs", "4", "--", *paths],
+                           cwd=root, check=True)
+    print(f"{count}件を固定した版で用意した")
     return 0
 
 
@@ -951,16 +1240,51 @@ def frontmatter(text):
     return {k: v.strip() for k, v in re.findall(r"^([\w-]+):[ \t]*(.*)$", m.group(1), re.M)}
 
 
+def check_upstream(skill):
+    root = Path(skill["_root"])
+    for path, info in upstreams(skill):
+        want = info["commit"]
+        if git("rev-parse", "HEAD", cwd=root / path) != want:
+            yield f"submoduleの版がmanifestと違う: {path}"
+        if git("ls-files", "-s", "--", path, cwd=root).split()[1:2] != [want]:
+            yield f"登録済みのsubmoduleの版がmanifestと違う: {path}"
+        if git("status", "--porcelain", cwd=root / path):
+            yield f"submoduleに未保存の変更がある: {path}"
+
+
+def check_manifest(manifest):
+    """分類の抜けと、案内に出てくる名前の間違いを探す。"""
+    names = [s["name"] for s in manifest["skills"]]
+    for n in sorted({n for n in names if names.count(n) > 1}):
+        yield f"{n}: 名前が重なっている"
+    for c in manifest["categories"]:
+        if not any(in_category(s["category"], [c]) for s in manifest["skills"]):
+            yield f"空の枝がある: {c}"
+        if "/" in c and c.rpartition("/")[0] not in manifest["categories"]:
+            yield f"親の分類が無い: {c}"
+    for s in manifest["skills"]:
+        if s["category"] not in manifest["categories"]:
+            yield f"{s['name']}: カテゴリが未定義"
+        if not s.get("when") or not s.get("role"):
+            yield f"{s['name']}: 使う場面か役割が無い"
+    for r in manifest["routes"] + manifest["rules"]:
+        for n in r["skills"]:
+            if n not in names:
+                yield f"案内に、無いskillが出てくる: {n}"
+    for r in manifest["retired"]:
+        if r["replaced_by"] not in names and r["replaced_by"] != "なし":
+            yield f"撤去 {r['name']}: 代わりのskillが無い: {r['replaced_by']}"
+        if r["name"] in names and not r.get("unless_with"):
+            yield f"{r['name']}: 導入と撤去の両方に載っている"
+
+
 def cmd_verify(manifest, args):
     chosen, _ = select(manifest, args)
-    problems = []
-    from_dist = (ROOT / "dist").is_dir()
+    problems = list(check_manifest(manifest))
     for s in chosen:
         try:
-            if s["category"] not in manifest["categories"]:
-                problems.append(f"{s['name']}: カテゴリが未定義")
             for variant in ["default", *s.get("variants", {})]:
-                files = render(s, variant)
+                files = render(s, variant, manifest)
                 meta = frontmatter(files["SKILL.md"][0].decode("utf-8"))
                 if meta.get("name", "").strip("\"'") != s["name"]:
                     problems.append(f"{s['name']}: SKILL.mdのnameが違う（{meta.get('name')}）")
@@ -968,21 +1292,54 @@ def cmd_verify(manifest, args):
                     problems.append(f"{s['name']}: descriptionが無い")
                 if "hooks" in meta:
                     problems.append(f"{s['name']}: frontmatterにhooksがある")
+                nested = [f for f in files if f.endswith("/SKILL.md")]
+                if nested:
+                    problems.append(f"{s['name']}: 中に別のSKILL.mdがある: {nested[0]}")
                 for link in re.findall(r"\]\(((?!https?:|#|mailto:)[^)\s#]+)", files["SKILL.md"][0].decode("utf-8")):
+                    if link.startswith(tuple(s.get("example_links", []))):
+                        continue  # 出力例の中のリンク
                     if os.path.normpath(link) not in files and not any(f.startswith(os.path.normpath(link) + "/") for f in files):
                         problems.append(f"{s['name']}: リンク先が無い: {link}")
-            if s["origin"] == "upstream" and not from_dist:
-                want = s["upstream"]["commit"]
-                if git("rev-parse", "HEAD", cwd=ROOT / s["submodule"]) != want:
-                    problems.append(f"{s['name']}: submoduleの版がmanifestと違う")
-                if git("ls-files", "-s", "--", s["submodule"]).split()[1:2] != [want]:
-                    problems.append(f"{s['name']}: 登録済みのsubmoduleの版がmanifestと違う")
-                if git("status", "--porcelain", cwd=ROOT / s["submodule"]):
-                    problems.append(f"{s['name']}: submoduleに未保存の変更がある")
+            if not (Path(s["_root"]) / "dist").is_dir():
+                problems += [f"{s['name']}: {p}" for p in check_upstream(s)]
         except (Fail, KeyError, subprocess.CalledProcessError) as e:
             problems.append(f"{s['name']}: {e}")
+    if not (ROOT / "dist").is_dir():
+        for path, text in pages(load_manifest(), ROOT).items():
+            if not path.is_file() or path.read_text(encoding="utf-8") != text:
+                problems.append(f"{path.name} がmanifestと合わない。python3 install.py tree --write で作り直す")
     print("\n".join(problems) if problems else f"{len(chosen)}件に問題なし")
     return 1 if problems else 0
+
+
+def copy_originals(base, out, unverified):
+    """原本のうち、公開分のmanifestに名前がある物だけを写す。リンクは写さない。
+
+    名前が無い物は、個人の物かもしれない。導入済みの物は原本ではなく、skill-router には非公開分の案内が入っている。
+    中身が棚卸しの記録と違う物も、何が足されたかわからないので、指定が無ければ写さない。
+    """
+    m, known = load_manifest(), known_digests()
+    names = {x["name"] for x in m["retired"]}
+    for s in m["skills"]:
+        if not s.get("tree"):
+            names |= {s["name"], f"{s['name']}@claude", f"{s['name']}@codex"}
+
+
+    def skip(folder, items):
+        return [i for i in items if i in IGNORE or os.path.islink(os.path.join(folder, i))]
+    for p in sorted(base.iterdir()):
+        name = p.name[:-len(".omitted.json")] if p.name.endswith(".omitted.json") else p.name
+        if p.is_symlink() or name not in names or marker_of(p):
+            print(f"  写さない: {p.name}")
+        elif p.is_dir():
+            made = out / "originals" / p.name
+            shutil.copytree(p, made, ignore=skip)
+            if not unverified and digest(read_tree(made), modes=False) not in known.get(name.split("@")[0], []):
+                shutil.rmtree(made)
+                print(f"  写さない: {p.name}（中身が棚卸しの記録と違う。非公開の配布物に入れるなら --unverified-originals）")
+        else:
+            (out / "originals").mkdir(exist_ok=True)
+            shutil.copy2(p, out / "originals" / p.name)
 
 
 def cmd_build(manifest, args):
@@ -990,18 +1347,120 @@ def cmd_build(manifest, args):
     if out.exists():
         raise Fail(f"出力先がもうある: {out}")
     chosen, _ = select(manifest, args)
-    rendered = [(s["name"] if v == "default" else f"{s['name']}@{v}", render(s, v))
-                for s in chosen for v in ["default", *s.get("variants", {})]]
-    for name, files in rendered:
-        write_tree(files, out / "dist" / name)
-    for f in ("install.py", "manifest.json", "known-digests.json", "README.md", "LICENSE"):
+    # 公開側に置く物は、公開分だけで作る。導入時に、入れるskillに合わせてツリーを作り直す
+    made = [(s, s["name"] if v == "default" else f"{s['name']}@{v}", render(s, v, one_root(manifest, Path(s["_root"]))))
+            for s in chosen for v in ["default", *s.get("variants", {})]]
+    for s, name, files in made:
+        write_tree(files, (out if s["_root"] == str(ROOT) else out / "overlay") / "dist" / name)
+    for f in ("install.py", "bootstrap.py", "manifest.json", "registry.json", "known-digests.json", "README.md", "INDEX.md", "LICENSE"):
         shutil.copy2(ROOT / f, out / f)
-    for d in ("tools", "docs", "licenses"):
+    for d in ("tools", "docs", "licenses", "router"):
         shutil.copytree(ROOT / d, out / d, ignore=shutil.ignore_patterns(*IGNORE))
+    for root in map(Path, manifest["_roots"][1:]):
+        (out / "overlay/dist").mkdir(parents=True, exist_ok=True)
+        for f in ("manifest.json", "known-digests.json", "README.md", "INDEX.md", "INVENTORY.md"):
+            if (root / f).is_file():
+                shutil.copy2(root / f, out / "overlay" / f)
     if args.originals:
-        shutil.copytree(args.originals, out / "originals", ignore=shutil.ignore_patterns(*IGNORE))
-    print(f"{len(rendered)}件を {out} に作った")
+        copy_originals(Path(args.originals), out, args.unverified_originals)
+    print(f"{len(made)}件を {out} に作った")
+    if len(manifest["_roots"]) > 1:
+        print("非公開のskillを含む。公開の場所に置かない（公開分だけなら --overlay none）")
     return 0
+
+
+# ---------------------------------------------------------------- 全体の指示への追記
+
+def rule_files():
+    """[(指示を足すファイル, その構成のskillの置き場)]。別のファイルへのリンクは、実体を1回だけ扱う。
+
+    .claude と .codex は apply が作るので、まだ無くても予定に出す。
+    """
+    home, out = Path(os.environ["HOME"]), {}
+    for folder, name in ((".claude", "CLAUDE.md"), (".claude-homes/*", "CLAUDE.md"), (".codex", "AGENTS.md"), (".codex-homes/*", "AGENTS.md")):
+        for d in sorted(home.glob(folder)) if "*" in folder else [home / folder]:
+            if d.is_dir() or "*" not in folder:
+                out.setdefault(Path(os.path.realpath(d / name)), []).append(d / "skills")
+    return list(out.items())
+
+
+def has_router(places):
+    """指示が指す skill-router が、手直しされずに入っているか。無い物を読めという指示は足さない。"""
+    for p in places:
+        m = marker_of(p / "skill-router")
+        if m and m["digest"] == digest(read_tree(os.path.realpath(p / "skill-router"))):
+            return True
+    return False
+
+
+def with_rule(text, body):
+    """今の文章に指示を足すか、差し替えるか、bodyがNoneなら外した文章を返す。印の外は、改行の形式も含めて変えない。"""
+    counts = [text.count(m) for m in RULES]
+    if counts not in ([0, 0], [1, 1]) or (counts[0] and text.index(RULES[0]) > text.index(RULES[1])):
+        raise Fail("skillsの印が壊れている（beginとendが1つずつ、この順に要る）")
+    nl = "\r\n" if "\r\n" in text else "\n"
+    block = None if body is None else nl.join([RULES[0], *body.strip().splitlines(), RULES[1]])
+    if not counts[0]:
+        return text if block is None else text + (nl if text else "") + block + nl
+    i, j = text.index(RULES[0]), text.index(RULES[1]) + len(RULES[1])
+    head, tail = text[:i], text[j:]
+    if block is not None:
+        return head + block + tail
+    # 足したときに入れた改行を、前後1つずつ外す。後ろに文が足されていれば、行がつながらないように残す
+    tail = tail[len(nl):] if tail.startswith(nl) else tail
+    if head.endswith(nl) and (not tail or head.endswith(nl * 2)):
+        head = head[:-len(nl)]
+    return head + tail
+
+
+def cmd_rules(manifest, args):
+    body = None if args.remove else (ROOT / "router/global-rule.md").read_text(encoding="utf-8")
+    todo, held = [], []
+    for path, places in rule_files():
+        old = ""
+        if path.is_file():
+            with open(path, encoding="utf-8", newline="") as f:
+                old = f.read()
+        try:
+            new = with_rule(old, body)
+        except Fail as e:
+            raise Fail(f"{path}: {e}")
+        if new == old:
+            continue
+        if body is not None and not has_router(places):
+            held.append(path)
+            if not args.dry_run:
+                continue
+        todo.append((path, new))
+        print("\n".join(difflib.unified_diff(old.splitlines(), new.splitlines(), str(path), str(path) + "（新）", lineterm="", n=1)))
+    if held:
+        print("\nskill-routerが入っていないか、手直しされている構成:" if not args.dry_run else "\nskill-routerがまだ入っていない構成（先に apply が要る）:")
+        print("\n".join(f"  保留  {p}" for p in held))
+    if args.dry_run or not todo:
+        print("\ndry-run: 何も変更していない" if args.dry_run and todo else "変更なし")
+        return 3 if held and not args.dry_run else 0
+    saved = state_dir() / "rules" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    for path, new in todo:
+        if path.is_file():
+            keep = saved / os.path.relpath(path, os.environ["HOME"]).replace("/", "__")
+            keep.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, keep)
+        write_text(path, new)
+    print(f"\n{len(todo)}件を書き換えた。" + (f"前の版: {saved}" if saved.exists() else ""))
+    return 3 if held else 0
+
+
+def write_text(path, text):
+    """権限を保ったまま、別名で書き切ってから置き換える。別名は毎回変え、先に置かれたリンクへ書き込まない。"""
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    try:
+        with open(fd, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        os.chmod(tmp, stat.S_IMODE(path.stat().st_mode) if path.exists() else 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        os.unlink(tmp)
+        raise
 
 
 def main():
@@ -1010,6 +1469,7 @@ def main():
     common.add_argument("--skill", action="append", default=[])
     common.add_argument("--target", action="append", default=[])
     common.add_argument("--with", dest="with_", action="append", default=[], help="任意導入のskillも入れる")
+    common.add_argument("--overlay", metavar="フォルダ", help="非公開のskill集。none で使わない。省くと、隣の <リポジトリ名>-private を探す")
     common.add_argument("--without", action="append", default=[], help="使わないskill。入っていれば退避して外す")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -1031,10 +1491,21 @@ def main():
     p = sub.add_parser("build", parents=[common])
     p.add_argument("out")
     p.add_argument("--originals", metavar="フォルダ", help="棚卸し時の原本。diffが編集箇所を出すのに使う")
+    p.add_argument("--unverified-originals", action="store_true", help="棚卸しの記録と中身が違う原本も入れる。公開する配布物には使わない")
+    p = sub.add_parser("tree", parents=[common])
+    p.add_argument("--write", action="store_true", help="README.mdのツリーとINDEX.mdを作り直す")
+    p = sub.add_parser("rules", parents=[common])
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--remove", action="store_true", help="足した指示を外す")
     args = parser.parse_args()
     try:
-        return globals()["cmd_" + args.command](load_manifest(), args)
-    except (Fail, OSError) as e:
+        # 戻すときと保存するときは、非公開分やmanifestが壊れていても動くようにする
+        if args.command == "restore" or getattr(args, "remove", False):
+            return globals()["cmd_" + args.command](None, args)
+        manifest = load_manifest(None if args.command in ("backup", "compare") else find_overlay(args.overlay))
+        manifest["_installed"] = installed(manifest, args)
+        return globals()["cmd_" + args.command](manifest, args)
+    except (Fail, OSError, subprocess.CalledProcessError) as e:
         print(f"エラー: {e}", file=sys.stderr)
         return 2
 

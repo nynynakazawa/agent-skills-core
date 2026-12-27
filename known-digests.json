@@ -15,8 +15,41 @@
   "design-taste-frontend-v1": [
     "e58ce5c95dd21503149a4a9d287933ee0e70ee47318198fe0ba994ca014d1fb6"
   ],
+  "english-writing": [
+    "3764bd777b19d3d1ba6893098ade5b3517ccb8923c9ac0e33c5a7dd0c1651ab9"
+  ],
+  "find-skills": [
+    "966939bf86b1ed01bae56ff9d9c58e74289fa7aa812e16e7cd5146a0fdcff662"
+  ],
+  "firecrawl": [
+    "d86c9b981ddd2942d1a61b2848c9a526c713c125249104459d3ff0b8d730a3c8"
+  ],
+  "firecrawl-agent": [
+    "f6d826bff22ae5932c3fe399fc3e4dd1301e1df086ea69e0761967ef7e41f994"
+  ],
+  "firecrawl-browser": [
+    "a00c61760b5bc4bbfa6e0b033532714784d95683fcfef1b1e2122061c28791b8"
+  ],
+  "firecrawl-crawl": [
+    "bfeebd1c7d8553e5ae45c100310f47082fd71b28f34b43bca81b18c57d49674a"
+  ],
+  "firecrawl-download": [
+    "cec442373f69e92264825b1f899e253a16055842767c586fa83bfe61f97934d3"
+  ],
+  "firecrawl-map": [
+    "af9f9d94356ce9ab75a75717e82d59fa29921a3fd1d99ed24d5a0403f0fa016a"
+  ],
+  "firecrawl-scrape": [
+    "3f7aa66ec52beb3df25db7fc7ac676503fd0a4b96dff90ef98c64ad5ae136ec1"
+  ],
+  "firecrawl-search": [
+    "653a73135d95ef670cbec793fc13c8ea9a101bc20e07946f5709c86b2f48c66e"
+  ],
   "frontend-design": [
     "60f7b10102d5854c07e72a461448d8cf9a720e51b6b4f65c4bab2da038dfba5d"
+  ],
+  "full-output-enforcement": [
+    "f4a5d3af8063bec19b67af9aab54acc602a4585af5e56bd06a73a139ef8edd67"
   ],
   "gpt-taste": [
     "49cffa64698cf78f74f4f6eba991afbdc018ea3ddde7a1e8238d116153c3350f"
@@ -52,14 +85,23 @@
   "japanese-writing": [
     "f7f72a7b3227feef3f39f4eb323a2bb24119d268f7621a14057de166cbaffeb2"
   ],
+  "last30days": [
+    "eeba64210fee9d2e03c4ca68110eb60f80db00e97268eb10957e94bc2841edf3"
+  ],
   "make-interfaces-feel-better": [
     "a76c6d0c083b0d39868251feaedb61391cd123a8d66df26eeea506bcf897692e"
   ],
   "minimalist-ui": [
     "0ab69aa243fd92d3ed72c50417797af35135b0ab36aed367f89a7b1cd82a8eb7"
   ],
+  "playwright": [
+    "fe8512d7c6b25aa4df1397dd6beaf3a257188752dbe5679bd8a4274a86fb25ab"
+  ],
   "redesign-existing-projects": [
     "510c614ed7f7803d5f041527d1b8b13a902b38777ec0b5ebd72f2afa2e9f9b23"
+  ],
+  "security-best-practices": [
+    "b268fbc5b59dcd9163a3460e17350cf2369449f1cdde43c63b0bbddd082058d0"
   ],
   "stitch-design-taste": [
     "7844f95fad487580f8f222882427b2bc7daff3569bf76d778fb04012898021ec"

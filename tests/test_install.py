@@ -17,6 +17,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
+os.environ["SKILLS_OVERLAY"] = "none"  # 手元の非公開分に左右されないようにする
 MANIFEST = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
 DEFAULT = {s["name"] for s in MANIFEST["skills"] if s["status"] == "default"}
 
@@ -61,7 +62,7 @@ class InstallTest(unittest.TestCase):
             self.assertEqual(names, DEFAULT, d)
             for n in names:
                 self.assertTrue((self.home / d / "skills" / n / "SKILL.md").is_file(), f"{d}/{n}")
-        self.assertTrue((self.home / ".codex/skills/humanizer").is_symlink())
+        self.assertTrue((self.home / ".codex/skills/frontend-design").is_symlink())
         self.assertFalse((self.home / ".claude/skills/impeccable").is_symlink())
         self.assertIn(".claude/skills/impeccable", (self.home / ".claude/skills/impeccable/SKILL.md").read_text())
         self.assertTrue(os.access(self.home / ".agents/skills/impeccable/scripts/impeccable", os.X_OK))
@@ -79,7 +80,7 @@ class InstallTest(unittest.TestCase):
 
     def test_unknown_content_is_kept(self):
         mine = self.put(".agents/skills/gpt-taste", "自分で直した物\n")
-        also = self.put(".codex/skills/humanizer", "別の物\n")
+        also = self.put(".codex/skills/frontend-design", "別の物\n")
         self.assertIn("要確認", self.run_cli("apply", code=3))
         self.assertEqual((mine / "SKILL.md").read_text(), "自分で直した物\n")
         self.assertEqual((also / "SKILL.md").read_text(), "別の物\n")
@@ -102,18 +103,20 @@ class InstallTest(unittest.TestCase):
             self.skipTest("棚卸し時の保存が無い")
         for n in ("gpt-taste", "design-taste-frontend", "full-output-enforcement"):
             shutil.copytree(backup / n, self.home / ".agents/skills" / n)
+        other = self.put(".agents/skills/not-in-manifest")
         before = snapshot(self.home / ".agents")
         out = self.run_cli("apply")
         self.assertFalse((self.home / ".agents/skills/gpt-taste").exists())
         self.assertFalse((self.home / ".agents/skills/design-taste-frontend").exists())
-        self.assertTrue((self.home / ".agents/skills/full-output-enforcement").exists())
+        self.assertFalse((self.home / ".agents/skills/full-output-enforcement").exists())
+        self.assertTrue(other.is_dir())
         self.run_cli("restore", out.split("退避ID: ")[1].split()[0])
         self.assertEqual(before, snapshot(self.home / ".agents"))
 
     def test_category_limits_and_does_not_retire(self):
-        self.run_cli("apply", "--category", "writing/rules")
+        self.run_cli("apply", "--category", "writing/composition", "--category", "writing/academic")
         names = {p.name for p in (self.home / ".agents/skills").iterdir()}
-        self.assertEqual(names, {"article-writing", "japanese-tech-writing", "cognitive-rhythm-writing"})
+        self.assertEqual(names, {"article-writing", "academic-writing", "japanese-tech-writing", "cognitive-rhythm-writing"})
 
     def test_link_needs_hub(self):
         self.run_cli("apply", "--target", "codex", code=2)
@@ -131,7 +134,7 @@ class InstallTest(unittest.TestCase):
         self.run_cli("verify", root=out)
         self.run_cli("apply", root=out)
         self.run_cli("status")  # リポジトリから見ても一致する
-        (out / "dist/humanizer/SKILL.md").write_text("壊れた")
+        (out / "dist/frontend-design/SKILL.md").write_text("壊れた")
         self.run_cli("verify", root=out, code=1)
 
     # ------------------------------------------------ 失敗したときの動き
@@ -162,7 +165,7 @@ class InstallTest(unittest.TestCase):
         known = m.known_digests()
         for rel in names:
             known.setdefault(Path(rel).name, []).append(m.digest(m.read_tree(self.home / rel), modes=False))
-        self.enterContext_(mock.patch.object(m, "known_digests", lambda: known))
+        self.enterContext_(mock.patch.object(m, "known_digests", lambda *roots: known))
 
     def backup_id(self):
         return max(p.name for p in (self.home / ".local/state/writing-design-skills/backups").iterdir())
@@ -220,11 +223,11 @@ class InstallTest(unittest.TestCase):
     def test_every_interruption_point_can_be_restored(self):
         """台帳の書き込みと移動を、1回目から順に1か所ずつ失敗させる。どこで止まっても元に戻る。"""
         m = self.load()
-        self.put(".agents/skills/humanizer")
+        self.put(".agents/skills/frontend-design")
         self.put(".claude/skills/stop-slop")
-        self.make_known(m, ".agents/skills/humanizer", ".claude/skills/stop-slop")
+        self.make_known(m, ".agents/skills/frontend-design", ".claude/skills/stop-slop")
         before = snapshot(self.home)
-        args = ("apply", "--skill", "humanizer", "--skill", "stop-slop", "--skill", "impeccable")
+        args = ("apply", "--skill", "frontend-design", "--skill", "stop-slop", "--skill", "impeccable")
         for owner, name in ((m.json, "dump"), (m.os, "rename"), (m.os, "replace"), (m.os, "fsync")):
             real, n = getattr(owner, name), 0
             while True:
@@ -287,18 +290,18 @@ class InstallTest(unittest.TestCase):
         shutil.rmtree(self.home / ".claude")
         (self.home / ".claude").mkdir()
         (self.home / ".claude/skills").symlink_to(self.home / "a/skills")
-        self.run_cli("apply", "--skill", "humanizer")
+        self.run_cli("apply", "--skill", "frontend-design")
         (self.home / ".claude/skills").unlink()
         (self.home / ".claude/skills").symlink_to(self.home / "b/skills")
-        other = self.put("b/skills/humanizer", "無関係な物")
+        other = self.put("b/skills/frontend-design", "無関係な物")
         out = self.run_cli("restore", self.backup_id(), code=3)
         self.assertIn("別の場所", out)
         self.assertEqual((other / "SKILL.md").read_text(), "無関係な物")
 
     def test_restore_leaves_recreated_folder_alone(self):
-        self.run_cli("apply", "--skill", "humanizer")
+        self.run_cli("apply", "--skill", "frontend-design")
         (self.home / ".claude/skills").rename(self.home / "old-skills")
-        other = self.put(".claude/skills/humanizer", "無関係な物")
+        other = self.put(".claude/skills/frontend-design", "無関係な物")
         self.assertIn("作り直されている", self.run_cli("restore", self.backup_id(), code=3))
         self.assertEqual((other / "SKILL.md").read_text(), "無関係な物")
 
@@ -357,36 +360,36 @@ class InstallTest(unittest.TestCase):
     # ------------------------------------------------ 要確認の物を広げない
 
     def test_conflicting_source_is_not_published(self):
-        self.edited(".agents/skills/humanizer")
-        out = self.run_cli("apply", "--skill", "humanizer", "--dry-run", code=3)
+        self.edited(".agents/skills/frontend-design")
+        out = self.run_cli("apply", "--skill", "frontend-design", "--dry-run", code=3)
         self.assertIn("保留", out)
-        self.assertIn("変更なし", self.run_cli("apply", "--skill", "humanizer", code=3))
+        self.assertIn("変更なし", self.run_cli("apply", "--skill", "frontend-design", code=3))
         for d in (".claude", ".codex", ".codex-homes/c"):
-            self.assertFalse(os.path.lexists(self.home / d / "skills/humanizer"), d)
-        self.run_cli("apply", "--skill", "humanizer", "--target", "claude", code=3)
-        self.assertFalse(os.path.lexists(self.home / ".claude/skills/humanizer"))
+            self.assertFalse(os.path.lexists(self.home / d / "skills/frontend-design"), d)
+        self.run_cli("apply", "--skill", "frontend-design", "--target", "claude", code=3)
+        self.assertFalse(os.path.lexists(self.home / ".claude/skills/frontend-design"))
 
     def test_partial_apply_says_so(self):
-        self.edited(".agents/skills/humanizer")
+        self.edited(".agents/skills/frontend-design")
         for flags in (["--dry-run"], []):
             out = self.run_cli("apply", *flags, code=3)
             self.assertIn("一部だけ", out)
-            self.assertIn(str(self.home / ".agents/skills/humanizer"), out)
+            self.assertIn(str(self.home / ".agents/skills/frontend-design"), out)
         self.assertTrue((self.home / ".claude/skills/article-writing/SKILL.md").is_file())
 
     def test_forced_plan_matches_what_happens(self):
-        self.edited(".agents/skills/humanizer")
+        self.edited(".agents/skills/frontend-design")
         self.edited(".claude/skills/writing-guidelines")
-        args = ("apply", "--force-known-name", "--skill", "humanizer", "--skill", "writing-guidelines")
+        args = ("apply", "--force-known-name", "--skill", "frontend-design", "--skill", "writing-guidelines")
         dry = self.run_cli(*args, "--dry-run")
         real = self.run_cli(*args)
         self.assertNotIn("触らない", dry + real)
-        self.assertIn("強制更新  humanizer", dry)
+        self.assertIn("強制更新  frontend-design", dry)
         self.assertIn("強制撤去  writing-guidelines", dry)
         plan = lambda text: text.split("合計: ")[0]
         self.assertEqual(plan(dry), plan(real))
         self.assertFalse((self.home / ".claude/skills/writing-guidelines").exists())
-        self.assertTrue((self.home / ".claude/skills/humanizer/SKILL.md").is_file())
+        self.assertTrue((self.home / ".claude/skills/frontend-design/SKILL.md").is_file())
 
     def test_diff_shows_edits(self):
         self.edited(".claude/skills/writing-guidelines", "ここを手直しした\n")
@@ -396,24 +399,24 @@ class InstallTest(unittest.TestCase):
         (originals / "writing-guidelines").mkdir(parents=True)
         (originals / "writing-guidelines/SKILL.md").write_text("---\nname: x\ndescription: y\n---\n")
         out = self.home / "pkg"
-        self.run_cli("build", str(out), "--originals", str(originals))
+        self.run_cli("build", str(out), "--originals", str(originals), "--unverified-originals")
         text = self.run_cli("diff", "--skill", "writing-guidelines", root=out)
         self.assertIn("+ここを手直しした", text)
         self.assertNotIn("+name: x", text)
 
     def test_target_filter_checks_source(self):
         for flags in (["--dry-run"], []):
-            self.run_cli("apply", "--target", "codex", "--skill", "humanizer", *flags, code=2)
+            self.run_cli("apply", "--target", "codex", "--skill", "frontend-design", *flags, code=2)
         self.run_cli("apply")
-        self.run_cli("status", "--target", "codex", "--skill", "humanizer")
-        (self.home / ".agents/skills/humanizer").rename(self.home / "moved")
-        self.assertIn("無い", self.run_cli("status", "--target", "codex", "--skill", "humanizer", code=1))
+        self.run_cli("status", "--target", "codex", "--skill", "frontend-design")
+        (self.home / ".agents/skills/frontend-design").rename(self.home / "moved")
+        self.assertIn("無い", self.run_cli("status", "--target", "codex", "--skill", "frontend-design", code=1))
 
     def test_target_that_links_to_another_target(self):
         shutil.rmtree(self.home / ".codex/skills")
         (self.home / ".codex/skills").symlink_to(self.home / ".agents/skills")
-        self.run_cli("apply", "--skill", "humanizer", "--target", "codex")
-        self.assertTrue((self.home / ".codex/skills/humanizer/SKILL.md").is_file())
+        self.run_cli("apply", "--skill", "frontend-design", "--target", "codex")
+        self.assertTrue((self.home / ".codex/skills/frontend-design/SKILL.md").is_file())
         r = subprocess.run([sys.executable, str(ROOT / "install.py"), "apply", "--skill", "article-writing", "--target", "codex"],
                            capture_output=True, text=True, env={**os.environ, "HOME": str(self.home) + "/"})
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -478,7 +481,7 @@ class InstallTest(unittest.TestCase):
         listing["files"][".codex/skills/mine/lost"] = ["file", 0o644, "0"]
         (saved / "LISTING.json").write_text(json.dumps(listing))
         self.run_cli("apply", "--backup", str(saved), code=2)
-        self.assertFalse((self.home / ".codex/skills/humanizer").exists())
+        self.assertFalse((self.home / ".codex/skills/frontend-design").exists())
 
     def test_truncated_backup_is_rejected(self):
         self.put(".codex/skills/mine")

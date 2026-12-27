@@ -1,26 +1,26 @@
 [submodule "design/build/frontend-design"]
-	path = design/build/frontend-design
+	path = design/build/direction/frontend-design
 	url = https://github.com/anthropics/skills.git
 	shallow = true
 [submodule "design/build/impeccable"]
-	path = design/build/impeccable
+	path = design/build/polish/impeccable
 	url = https://github.com/pbakaus/impeccable.git
 	shallow = true
 [submodule "design/build/design-taste-frontend"]
-	path = design/build/design-taste-frontend
+	path = design/build/direction/design-taste-frontend
 	url = https://github.com/Leonxlnx/taste-skill.git
 	shallow = true
 	update = none
 [submodule "design/review/web-design-guidelines"]
-	path = design/review/web-design-guidelines
+	path = design/review/guidelines/web-design-guidelines
 	url = https://github.com/vercel-labs/agent-skills.git
 	shallow = true
 [submodule "design/review/accessibility-engineering"]
-	path = design/review/accessibility-engineering
+	path = design/review/accessibility/accessibility-engineering
 	url = https://github.com/addyosmani/agent-skills.git
 	shallow = true
 [submodule "design/review/make-interfaces-feel-better"]
-	path = design/review/make-interfaces-feel-better
+	path = design/build/polish/make-interfaces-feel-better
 	url = https://github.com/jakubkrehel/make-interfaces-feel-better.git
 	shallow = true
 [submodule "writing/english/humanizer"]
@@ -28,10 +28,46 @@
 	url = https://github.com/blader/humanizer.git
 	shallow = true
 [submodule "writing/rules/academic/japanese-tech-writing"]
-	path = writing/rules/academic/japanese-tech-writing
+	path = writing/academic/japanese-tech-writing
 	url = https://gist.github.com/k16shikano/fd287c3133457c4fd8f5601d34aa817d.git
 	shallow = true
 [submodule "writing/rules/general/cognitive-rhythm-writing"]
-	path = writing/rules/general/cognitive-rhythm-writing
+	path = writing/composition/cognitive-rhythm-writing
 	url = https://gist.github.com/k16shikano/eb2929f13ed19c97188393d297be8432.git
+	shallow = true
+[submodule "security/audit/security-audit"]
+	path = security/audit/security-audit
+	url = https://github.com/cloudflare/security-audit-skill
+	shallow = true
+[submodule "security/coding/security-best-practices"]
+	path = security/coding/security-best-practices
+	url = https://github.com/openai/skills
+	shallow = true
+[submodule "security/supply-chain/supply-chain-risk-auditor"]
+	path = security/supply-chain/supply-chain-risk-auditor
+	url = https://github.com/trailofbits/skills
+	shallow = true
+[submodule "security/supply-chain/skill-scanner"]
+	path = security/supply-chain/skill-scanner
+	url = https://github.com/getsentry/skills
+	shallow = true
+[submodule "research/web/firecrawl-cli"]
+	path = research/web/firecrawl-cli
+	url = https://github.com/firecrawl/cli
+	shallow = true
+[submodule "research/academic/literature-review"]
+	path = research/academic/literature-review
+	url = https://github.com/K-Dense-AI/scientific-agent-skills
+	shallow = true
+[submodule "research/trends/last30days"]
+	path = research/trends/last30days
+	url = https://github.com/mvanhorn/last30days-skill
+	shallow = true
+[submodule "dev/debugging/systematic-debugging"]
+	path = dev/debugging/systematic-debugging
+	url = https://github.com/obra/superpowers
+	shallow = true
+[submodule "dev/browser/playwright-cli"]
+	path = dev/browser/playwright-cli
+	url = https://github.com/microsoft/playwright-cli
 	shallow = true
