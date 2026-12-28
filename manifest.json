@@ -1030,7 +1030,7 @@
         "impeccable",
         "make-interfaces-feel-better"
       ],
-      "note": "一部品の違和感だけなら後者だけでよい"
+      "note": "一部品の違和感だけなら後者だけでよい。ダッシュボードや管理画面が「AIで作ったように見える」ときは、先に `site-app-design-workflow` の `references/dashboard-polish.md` だけを読む"
     },
     {
       "task": "記事、本、note（日本語）",

@@ -197,7 +197,7 @@
 |---|---|
 | サイト、LP、アプリの新規制作 | `site-app-design-workflow` → `frontend-design` → `impeccable` → `accessibility-engineering`。`frontend-design` は手順4で案を出す前に読む。一枚絵が了承されるまで実装しない。`impeccable` は了承のあと、`accessibility-engineering` は実装のあとに読む |
 | 参考サイトに寄せた制作 | `site-app-design-workflow` → `reference-site-analysis` → `frontend-design` → `impeccable` → `accessibility-engineering`。`reference-site-analysis` は、手順2で参照を選ぶときに読む。ほかは新規制作と同じ |
-| 既存画面の手直し | `impeccable` → `make-interfaces-feel-better`。一部品の違和感だけなら後者だけでよい |
+| 既存画面の手直し | `impeccable` → `make-interfaces-feel-better`。一部品の違和感だけなら後者だけでよい。ダッシュボードや管理画面が「AIで作ったように見える」ときは、先に `site-app-design-workflow` の `references/dashboard-polish.md` だけを読む |
 | 記事、本、note（日本語） | `article-writing` → `japanese-writing`。平坦なら `cognitive-rhythm-writing` を間に挟む |
 | 記事（英語） | `article-writing` → `english-writing` |
 | 修論、論文（日本語） | `academic-writing` → `japanese-tech-writing` → `japanese-writing` |
