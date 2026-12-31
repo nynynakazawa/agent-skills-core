@@ -32,8 +32,10 @@ FETCH_SECONDS = 12   # 依頼文のURLを先に取りに行く時間
 DESIGN = {"site-app-design-workflow", "reference-site-analysis", "frontend-design", "impeccable"}
 MARK = re.compile(r"DRF-[0-9a-f]{10} status=ok")  # 値が取れた結果だけに付く印
 URL = re.compile(r"https?://[a-z0-9\[][\w.~:/?#\[\]@!$&*+,;=%-]*", re.I | re.A)
-HANDS_OFF = re.compile(r"(?:開か|アクセスし|取得し|取りに行か|見に行か|調べ|使わ|見)(?:ない|なく|ず)|(?:取得|アクセス|調べ(?:もの)?)(?:は|も)?(?:不要|禁止|せず|しない|なし)|(?:do not|don't|without) (?:open|fetch|access|visit|brows)", re.I)
-DOMAIN = re.compile(r"(?<![a-z0-9_@./-])((?:[a-z0-9-]+\.)+(?:com|co\.jp|ne\.jp|or\.jp|jp|net|org|io|dev|app|design|ai|shop|tokyo|studio))(?![a-z0-9_-]|\.[a-z0-9])(/[\w.~/%-]*)?", re.I | re.A)
+HANDS_OFF = re.compile(r"(?:開か|アクセスし|取得し|取りに行か|見に行か|調べ|使わ|見)(?:ない|なく|ず)|(?:取得|アクセス|(?:外部)?(?:通信|接続)|調べ(?:もの)?)(?:は|も|を)?(?:不要|禁止|せず|しない|なし)|(?:do not|don't|without) (?:open|fetch|access|visit|brows)", re.I)
+DOMAIN = re.compile(r"(?<![a-z0-9_@./-])((?:[a-z0-9-]+\.)+(?:com|co\.jp|ne\.jp|or\.jp|jp|net|org|io|dev|app|design|ai|shop|tokyo|studio))(?![a-z0-9_-]|\.[a-z0-9])(/[\w.~/%-]*)?([?#]\S*)?", re.I | re.A)
+# URLと同じ文にこの語があれば、参考にするサイトと見なす。納品先や不具合の報告にあるURLは開かない
+REFER = re.compile(r"参考|参照|みたい|のよう|っぽ|風|雰囲気|感じ|真似|まね|寄せ|分析|作り|配色|色|余白|フォント|書体|文字|デザイン|レイアウト|CSS|\blike\b|inspir|reference|style", re.I)
 
 
 CAN_FETCH = (HERE / "design_reference_fetch.py").is_file()  # 参照を調べるskillを入れていない構成には無い
@@ -112,6 +114,7 @@ class Session:
             self.data = json.loads(self.path.read_text(encoding="utf-8")) if self.named else {}
         except (OSError, ValueError):
             self.data = {}
+        self.loaded = dict(self.data)
 
     def save(self, merge=True):
         if not self.named:
@@ -132,6 +135,9 @@ class Session:
                 now = json.loads(self.path.read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 now = {}
+            for k in now:
+                if k not in self.LISTS and self.data.get(k) == self.loaded.get(k):
+                    self.data[k] = now[k]
             for k in self.LISTS:
                 self.data[k] = list(dict.fromkeys(now.get(k, []) + self.data.get(k, [])))
         tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
@@ -158,9 +164,16 @@ def excerpt(path, room):
 
 def urls_in(prompt):
     """先に取りに行ってよいURL。開かないでほしいと書かれた依頼、鍵や招待の印が入りうる「?」付きのURLは除く。"""
-    text, out = own_words(prompt), []
+    text, out, near = own_words(prompt), [], False
     if HANDS_OFF.search(text):
         return []
+    kept = []
+    for part in re.split(r"[。！\n]|(?<=[^\x00-\x7f])[?!]", text):
+        words = re.sub(r"https?://[\x21-\x7e]+", " ", part)
+        if re.search(r"\w", re.sub(DOMAIN, " ", words)):  # URLだけの行は、前の行の続きと見なす
+            near = REFER.search(words) is not None
+        kept.append(part if near else "")
+    text = "\n".join(kept)
     for m in URL.finditer(text):
         # 日本語のパスは途中で切れる。続きが助詞でなければ、どこまでがURLか決められないので開かない
         if re.match(r"[^\x00-\x7f]", text[m.end():]) and not re.match(r"[をのみにがはともやでっ、。）」』】・]|(?:風|など|から|参考)", text[m.end():]):
@@ -267,6 +280,28 @@ def last_words(text):
     return ""
 
 
+def fetched_in(log):
+    """道具の実行結果に、値が取れた印があるか。利用者やモデルが書いた文章の中の印は数えない。"""
+    for line in log.splitlines():
+        if not MARK.search(line):
+            continue
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        payload, message = d.get("payload"), d.get("message")
+        if isinstance(payload, dict):  # Codex
+            found = payload if str(payload.get("type", "")).endswith("_output") else ""
+        elif isinstance(message, dict):  # Claude Code
+            content = message.get("content")
+            found = [b for b in content if isinstance(b, dict) and b.get("type") == "tool_result"] if isinstance(content, list) else ""
+        else:  # agy
+            found = d if d.get("type") not in (None, "USER_INPUT", "PLANNER_RESPONSE") else ""
+        if MARK.search(json.dumps(found, ensure_ascii=False)):
+            return True
+    return False
+
+
 def unsupported(data, session):
     """取得の記録が無いまま参考サイトの値を書いていれば、直し方を返す。1つの会話で1回だけ。"""
     if not session.data.get("design") or session.data.get("reminded") or data.get("stop_hook_active") or data.get("continuationActive"):
@@ -275,7 +310,7 @@ def unsupported(data, session):
     answer = data.get("last_assistant_message") or last_words(log)
     if not (TOUCHES_REFERENCE.search(answer) and STATES_VALUE.search(answer)) or SAYS_UNFETCHED.search(answer):
         return ""
-    if session.data.get("fetched") or MARK.search(log):
+    if session.data.get("fetched") or fetched_in(log):
         return ""
     session.data["reminded"] = True
     return REMIND.format(tool=HERE / "design_reference_fetch.py")

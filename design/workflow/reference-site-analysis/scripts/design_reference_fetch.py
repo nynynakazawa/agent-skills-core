@@ -159,10 +159,11 @@ class Client:
                 chunks.append(chunk)
                 size += len(chunk)
             body = b"".join(chunks)
+            self.total += size  # 展開に失敗しても、受け取った量は数える
             if r.headers.get("Content-Encoding", "").lower() == "gzip":
                 body = zlib.decompressobj(47).decompress(body, limit + 1)
             cut, body = max(size, len(body)) > limit, body[:limit]
-            self.total += max(size, len(body))
+            self.total += max(0, len(body) - size)
             self.cut = self.cut or cut
             self.log.append({"url": url, "status": r.status, "bytes": len(body), **({"cut": True} if cut else {})})
             return r.status, r.headers, body
@@ -225,7 +226,7 @@ class Client:
 
 def robots_groups(text):
     groups, names, rules, in_rules = [], [], [], False
-    for line in text.lstrip("\ufeff").splitlines()[:20000]:
+    for line in text.lstrip("\ufeff").splitlines():
         key, sep, value = line.split("#")[0].partition(":")
         key, value = key.strip().lower(), value.strip()
         if not sep:
@@ -247,7 +248,8 @@ def disallowed(rules, path):
     for key, value in rules:
         if key not in ("allow", "disallow") or not value:
             continue
-        if wildcard(canonical(value), path):
+        value = canonical(value)
+        if wildcard(value, path):
             best = max(best, (len(value), key == "allow"))
     return not best[1]
 
@@ -560,8 +562,8 @@ def fetch(url, refresh=False, seconds=45):
 
 
 def measured(r):
-    """色と寸法を根拠に使える結果か。断られた物と、CSSが無かった物は使えない。"""
-    return r["status"] == "ok" and bool(r["css"]["外部"] or r["css"]["HTML内"])
+    """根拠に使える値が取れた結果か。断られた物と、色も寸法も書体も無かった物は使えない。"""
+    return r["status"] == "ok" and any(r["tokens"].get(k) for k in ("色", "余白", "角丸", "書体", "font-size", "変数"))
 
 
 def report(r, words=True):
@@ -571,7 +573,7 @@ def report(r, words=True):
 
 
 def render(r, words):
-    head = f"取得ID: {r['id']} status={r['status'] if r['status'] != 'ok' or measured(r) else 'no-css'}\nURL: {r['url']}"
+    head = f"取得ID: {r['id']} status={r['status'] if r['status'] != 'ok' or measured(r) else 'no-values'}\nURL: {r['url']}"
     if r["status"] != "ok":
         what = "相手が断っている。人がブラウザで見る" if r["status"] == "refused" else "取れなかった"
         return f"{head}\n{what}。理由: {r['reason']}\nこの参照の値は手元に無い。根拠に使う参照は、取得できた別のサイトから選ぶ。"
