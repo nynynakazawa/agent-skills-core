@@ -99,7 +99,7 @@ git clone https://github.com/nynynakazawa/agent-skills-private.git ../agent-skil
 | 仕組み | すること | モデルの判断 |
 |---|---|---|
 | 依頼の直前のhook | 依頼文の語（`manifest.json` の `triggers`）からskillを選び、読む順番と、最初のskillの本文を文脈に足す。デザインの依頼に参考サイトのURLがあれば、HTMLとCSSを先に取って値の表も足す | 通らない |
-| 返答の直後のhook | デザインの返答に参考サイトの話と色や寸法の値があるのに、取得の記録が無ければ、1回だけ直させる | 通らない |
+| 返答の直後のhook | デザインの返答に参考サイトの話と色や寸法の値があるのに、その会話で値を取れた記録が1つも無ければ、1回だけ直させる。どのサイトの値かまでは照合しない | 通らない |
 | MCPサーバー `agent-skills` | `skill_search`、`skill_read`、`design_reference_fetch` の3つの道具を出す | 使うかはモデルが決める |
 | 指示文 | `skill-router` を読み、使ったskillを最初に書く | モデルが従う |
 
@@ -112,9 +112,9 @@ python3 ~/.agents/skill-tools/agent_skills.py search "カフェのLPを作りた
 
 - 本文を足すのは、会話ごと、skillごとに1回だけで、1回に9,000字までとする。合う語が無い依頼には何も足さない。`AGENT_SKILLS_HOOK=off` で止まる。
 - hookは、失敗しても依頼を止めない。失敗は `~/.cache/agent-skills/state/errors.log` に残る。
-- 依頼文にあるURLは、モデルが読む前に取りに行く。鍵やメールアドレスが入っていそうなURL、手元や社内のアドレスは開かない。
+- 依頼文にあるURLは、参考サイトとして選ばれたときだけ、モデルが読む前に取りに行く。会話の途中で足したURLも、1回ずつ取る。「開かないで」と書かれた依頼、`?` 付きのURL、手元や社内のアドレスは開かない。
 - Codexは、信頼したhookだけを動かす。`--trust-codex-hooks` は、このリポジトリが作る3件だけを信頼済みとして記録する。付けなければ、Codexで `/hooks` を開いて自分で信頼する。信頼はhookのコマンドに対する物なので、`~/.agents/skill-tools/` の中身を更新しても聞き直されない。付ける前に `tools/runtime/` を読む。
-- 書き換える前の設定は `~/.local/state/writing-design-skills/connect/` に残る。ほかのhook、MCPサーバー、権限の設定には触らない。
+- 書き換える前の設定は `~/.local/state/writing-design-skills/connect/` に残る。変えるのは、このリポジトリが足した項目の起動コマンドだけで、そこに自分で足した設定（`enabled = false` など）は残る。ほかのhook、MCPサーバー、権限の設定には触らない。形を読み取れない設定ファイルは、書かずに「保留」と出す。
 - サブエージェントへの依頼文には、Claude Codeの依頼直前のhookが動かない。任せる側が、使うskillを依頼文に書く。
 
 指示文と、選ぶ元になる情報は次のとおり。

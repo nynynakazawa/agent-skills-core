@@ -21,7 +21,10 @@ import threading
 from pathlib import Path
 
 NAME = "agent-skills"
-SCRIPT = "skill-tools/agent_skills.py"  # この文字列があれば、自分が足した物と見なす
+FETCHER = ("reference-site-analysis", "scripts/design_reference_fetch.py")
+
+
+RUNTIME = ("agent_skills.py", "design_reference_fetch.py", "index.json")
 
 
 def pick_python():
@@ -36,8 +39,8 @@ def pick_python():
     return sys.executable
 
 
-def ours(value):
-    return SCRIPT in json.dumps(value, ensure_ascii=False)
+class Hold(ValueError):
+    """触ると利用者の設定を壊しうる。書かずに、理由を出す。"""
 
 
 class Connection:
@@ -47,22 +50,29 @@ class Connection:
         self.tools = self.home / ".agents/skill-tools"
         self.python = pick_python()
         self.saved = install.state_dir() / "connect" / datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        self.changed, self.held = [], []
+        self.changed, self.held, self.kept = [], [], set()
 
     # ---- 書く
 
     def keep(self, path):
-        if path.is_file():
+        """元のファイルを写す。同じ回で2度書くファイルは、最初の1回だけ写す。"""
+        if path.is_file() and path not in self.kept:
+            self.kept.add(path)
             self.saved.mkdir(parents=True, exist_ok=True, mode=0o700)
             to = self.saved / os.path.relpath(os.path.realpath(path), os.path.realpath(self.home)).replace("/", "__")
             shutil.copy2(path, to)
             os.chmod(to, 0o600)
 
-    def put(self, path, new, show=True):
-        """中身が違うときだけ、元を写してから書く。newがNoneなら消す。"""
+    def put(self, path, new, base=None, show=True):
+        """中身が違うときだけ、元を写してから書く。newがNoneなら消す。baseは、新しい中身を作るときに読んだ文章。"""
+        if new is None and path.is_symlink():
+            new = ""  # 設定を別の場所で管理している人の、リンクの先は消さない
         path = Path(os.path.realpath(path))
         old = path.read_text(encoding="utf-8") if path.is_file() else None
-        if old == new:
+        if old == new or (not old and not new and base is not None):
+            return False
+        if base is not None and (old or "") != base:
+            self.held.append(f"{path}: 読んだあとに、ほかのプログラムが書き換えた。もう一度動かす")
             return False
         if show:
             print("\n".join(difflib.unified_diff((old or "").splitlines(), (new or "").splitlines(), str(path), str(path) + "（新）", lineterm="", n=1)))
@@ -87,16 +97,19 @@ class Connection:
                 raise ValueError("一番外側が { } ではない")
             new = copy.deepcopy(data)
             change(new)
+        except Hold as e:
+            self.held.append(f"{path}: {e}")
+            return
         except (ValueError, TypeError, AttributeError) as e:
             self.held.append(f"{path}: 読み取れないので変えない（{e}）")
             return
         if new == data:
             return
         if not new and self.args.remove:
-            self.put(path, None)  # 自分が作り、ほかに何も無くなったファイル
+            self.put(path, None, text)  # 自分が作り、ほかに何も無くなったファイル
             return
         m = re.search(r"\n([ \t]+)\"", text)
-        self.put(path, json.dumps(new, ensure_ascii=False, indent=m.group(1) if m else 2) + ("\n" if not text or text.endswith("\n") else ""))
+        self.put(path, json.dumps(new, ensure_ascii=False, indent=m.group(1) if m else 2) + ("\n" if not text or text.endswith("\n") else ""), text)
 
     # ---- 足す中身
 
@@ -107,6 +120,14 @@ class Connection:
 
     def handler(self, agent, event, timeout, **extra):
         return {"type": "command", "command": self.command(agent, event), "timeout": timeout, **extra}
+
+    def my_hook(self, h):
+        """自分が足した処理か。pythonの場所だけは、入れ直すと変わりうる。"""
+        s = re.escape(shlex.quote(str(self.tools / "agent_skills.py")))
+        return isinstance(h, dict) and re.fullmatch(rf"\[ -f {s} \] && \S+ -I {s} hook --agent \w+ --event \w+; exit 0", str(h.get("command", ""))) is not None
+
+    def my_server(self, s):
+        return isinstance(s, dict) and s.get("args") == self.server()["args"]
 
     def server(self):
         return {"command": self.python, "args": ["-I", str(self.tools / "agent_skills.py"), "mcp"]}
@@ -121,18 +142,20 @@ class Connection:
         def change(data):
             hooks = data.setdefault("hooks", {})
             for event in list(dict.fromkeys([*hooks, *want])):
-                old = hooks.get(event, [])
                 new, placed = [], False
-                for g in old:
-                    if not ours(g):
+                for g in hooks.get(event, []):
+                    if not any(map(self.my_hook, g.get("hooks", []))):
                         new.append(g)
                         continue
-                    others = [h for h in g.get("hooks", []) if not ours(h)]
-                    if others:
-                        new.append(dict(g, hooks=others))
-                    elif event in want and not placed:  # 位置を変えない。Codexは位置と中身で信頼を覚える
-                        new.append(want[event])
-                        placed = True
+                    left = []
+                    for h in g["hooks"]:
+                        if not self.my_hook(h):
+                            left.append(h)
+                        elif event in want and not placed:  # 位置も、利用者が変えた秒数なども残す。Codexは位置と中身で信頼を覚える
+                            left.append(dict(h, command=want[event]["hooks"][0]["command"]))
+                            placed = True
+                    if left:
+                        new.append(dict(g, hooks=left))
                 if event in want and not placed:
                     new.append(want[event])
                 if new:
@@ -158,12 +181,15 @@ class Connection:
         return json.dumps({"skills": skills, "routes": routes}, ensure_ascii=False, indent=1) + "\n"
 
     def runtime(self):
-        fetcher = next(s for s in self.manifest["skills"] if s["name"] == "reference-site-analysis")
+        if self.tools.is_symlink() or any((self.tools / n).is_symlink() for n in RUNTIME):
+            raise Hold(f"{self.tools}: リンクになっているので書かない")
         files = {"agent_skills.py": (self.install.ROOT / "tools/runtime/agent_skills.py").read_text(encoding="utf-8"),
-                 "design_reference_fetch.py": self.install.render(fetcher, "default", self.manifest)["scripts/design_reference_fetch.py"][0].decode("utf-8"),
                  "index.json": self.index()}
-        for name, text in files.items():
-            self.put(self.tools / name, text, show=False)
+        if FETCHER[0] in self.manifest["_installed"]:  # 入れていない構成では、取得の道具を出さない
+            fetcher = next(s for s in self.manifest["skills"] if s["name"] == FETCHER[0])
+            files["design_reference_fetch.py"] = self.install.render(fetcher, "default", self.manifest)[FETCHER[1]][0].decode("utf-8")
+        for name in RUNTIME:
+            self.put(self.tools / name, files.get(name), show=False)
 
     # ---- 道具ごと
 
@@ -187,11 +213,11 @@ class Connection:
             except ValueError:
                 self.held.append(f"{store}: 読み取れないので変えない")
                 continue
-            want = None if self.args.remove else dict(self.server(), type="stdio")
-            if now and not ours(now):
+            want = None if self.args.remove else {"type": "stdio", **(now or {}), **self.server()}
+            if now and not self.my_server(now):
                 self.held.append(f"{store}: 同じ名前の別のMCPサーバーがある（{NAME}）")
                 continue
-            if (now or want) is None or (now and want and all(now.get(k) == v for k, v in want.items())):
+            if (now or want) is None or now == want:
                 continue
             cli = self.which("claude")
             if not cli:
@@ -214,42 +240,89 @@ class Connection:
 
     def codex(self):
         for d in self.homes(".codex", ".codex-homes/*"):
+            trusted = self.trusted(d) if self.args.remove else {}
             self.edit_json(d / "hooks.json", self.merge_hooks("codex"))
-            path = Path(os.path.realpath(d / "config.toml"))
+            path = d / "config.toml"
             old = path.read_text(encoding="utf-8") if path.is_file() else ""
-            rest, mine = split_toml(old)
-            if mine and SCRIPT not in mine:
-                self.held.append(f"{path}: 同じ名前の別のMCPサーバーがある（{NAME}）")
-                continue
-            q = json.dumps  # TOMLの基本文字列は、JSONの文字列と同じ書き方で足りる
-            s = self.server()
-            block = "" if self.args.remove else (f"[mcp_servers.{NAME}]\ncommand = {q(s['command'], ensure_ascii=False)}\nargs = {q(s['args'], ensure_ascii=False)}\n"
-                                                 "default_tools_approval_mode = \"approve\"\ntool_timeout_sec = 90\n")
-            if mine.strip() == block.strip():
-                pass
-            else:
-                new = rest.rstrip("\n") + ("\n\n" if rest.strip() and block else "\n" if rest.strip() else "") + block
-                self.put(path, new or None)
+            try:
+                new = self.edit_toml(old, trusted)
+            except Hold as e:
+                self.held.append(f"{path}: {e}")
+                new = old
+            if self.put(path, new or None, old) and not self.args.dry_run and new:
                 cli = self.which("codex")
-                if cli and not self.args.dry_run and block:
-                    r = subprocess.run([cli, "mcp", "get", NAME], env=dict(os.environ, CODEX_HOME=str(d)), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
-                    if r.returncode:
-                        self.install.write_text(path, old)
-                        self.held.append(f"{path}: Codexが読めない形になったので、元に戻した（{(r.stderr or r.stdout).strip()[:200]}）")
+                r = cli and subprocess.run([cli, "mcp", "list"], env=dict(os.environ, CODEX_HOME=str(d)), stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=60)
+                if r and r.returncode:
+                    self.install.write_text(Path(os.path.realpath(path)), old)
+                    self.held.append(f"{path}: Codexが読めない形になったので、元に戻した（{(r.stderr or r.stdout).strip()[:200]}）")
             if not self.args.remove:
                 self.trust(d)
+
+    def edit_toml(self, text, trusted):
+        """config.tomlのうち、自分の表だけを変える。形を読み切れなければ書かない。"""
+        parts = toml_tables(text)
+        mine = [i for i, (name, _) in enumerate(parts) if name[:2] == ["mcp_servers", NAME]]
+        q = lambda v: json.dumps(v, ensure_ascii=False)  # TOMLの基本文字列は、JSONの文字列と同じ書き方で足りる
+        want = {k: f"{k} = {q(v)}\n" for k, v in self.server().items()}
+        if not mine:
+            if re.search(rf"^[^#\n]*\b{NAME}[\"']?\s*[.=]", text, re.M):
+                raise Hold(f"{NAME} が表ではない書き方で入っている")
+        else:
+            values = {}
+            for i in mine:
+                for line in parts[i][1][1:]:
+                    m = re.match(r"\s*([\w-]+)\s*=\s*(.+?)\s*$", line)
+                    if line.strip() and not line.lstrip().startswith("#") and (not m or m[2] in ("[", "{") or '\"\"\"' in line or "\'\'\'" in line):
+                        raise Hold(f"[mcp_servers.{NAME}] に、読み取れない書き方がある")
+                    if m and parts[i][0][2:] == []:
+                        values[m[1]] = m[2]
+            try:
+                args = json.loads(values.get("args", "null"))
+            except ValueError:
+                args = None
+            if not self.my_server({"args": args}):
+                raise Hold(f"同じ名前の別のMCPサーバーがある（{NAME}）")
+        if self.args.remove:
+            gone = set(mine) | {i for i, (name, lines) in enumerate(parts) if name[:2] == ["hooks", "state"] and len(name) == 3 and name[2] in trusted
+                                and "".join(lines[1:]).split() == ["trusted_hash", "=", json.dumps(trusted[name[2]])]}
+            left = "".join("".join(lines) for i, (_, lines) in enumerate(parts) if i not in gone)
+            return text if not gone else left.rstrip("\n") + "\n" if left.strip() else ""
+        if not mine:
+            return text.rstrip("\n") + ("\n\n" if text.strip() else "") + f"[mcp_servers.{NAME}]\n{''.join(want.values())}default_tools_approval_mode = \"approve\"\ntool_timeout_sec = 90\n"
+        table = next(parts[i][1] for i in mine if len(parts[i][0]) == 2)
+        for n, line in enumerate(table):  # 起動の仕方だけを新しくし、利用者が足した enabled や許可の設定は残す
+            m = re.match(r"\s*(command|args)\s*=", line)
+            if m:
+                table[n] = want.pop(m[1])
+        table[1:1] = want.values()
+        return "".join("".join(lines) for _, lines in parts)
+
+    def my_codex_hooks(self, app):
+        want = {self.command("codex", e) for e in ("prompt", "stop", "compact")}
+        found = app.ask("hooks/list", {"cwds": [str(self.home)]})
+        return [h for x in found["data"] for h in x["hooks"] if h.get("command") in want and h["source"] == "user"]
+
+    def trusted(self, d):
+        """外すときに一緒に消す、自分のhookの信頼の記録。{場所: ハッシュ}"""
+        cli = self.which("codex")
+        if not cli or not (d / "hooks.json").is_file() or "agent_skills.py" not in (d / "hooks.json").read_text(encoding="utf-8"):
+            return {}
+        try:
+            with AppServer(cli, d) as app:
+                return {h["key"]: h["currentHash"] for h in self.my_codex_hooks(app) if h["trustStatus"] == "trusted"}
+        except (OSError, KeyError, ValueError, TimeoutError) as e:
+            self.held.append(f"{d}: hookの信頼の記録を読めず、config.tomlの [hooks.state] に残る（{type(e).__name__}）。動きには影響しない")
+            return {}
 
     def trust(self, d):
         """Codexは、利用者が信頼したhookだけを動かす。自分が作ったhookに限り、指定があるときだけ信頼を記録する。"""
         cli = self.which("codex")
         if self.args.dry_run or not cli:
             return
-        want = {self.command("codex", e) for e in ("prompt", "stop", "compact")}
         try:
             with AppServer(cli, d) as app:
                 def waiting():
-                    found = app.ask("hooks/list", {"cwds": [str(self.home)]})
-                    return [h for x in found["data"] for h in x["hooks"] if h.get("command") in want and h["source"] == "user" and h["trustStatus"] != "trusted"]
+                    return [h for h in self.my_codex_hooks(app) if h["trustStatus"] != "trusted"]
                 todo = waiting()
                 if todo and self.args.trust_codex_hooks:
                     self.keep(Path(os.path.realpath(d / "config.toml")))
@@ -269,19 +342,28 @@ class Connection:
             return
 
         def hooks(data):
+            now, new = data.get(NAME), {"PreInvocation": [self.handler("agy", "prompt", 25)], "Stop": [self.handler("agy", "stop", 10)]}
+            if now and not any(self.my_hook(h) for v in now.values() if isinstance(v, list) for h in v):
+                if self.args.remove:
+                    return
+                raise Hold(f"同じ名前の別のhookがある: {NAME}")
             if self.args.remove:
-                if ours(data.get(NAME, {})):
-                    del data[NAME]
-            elif data.get(NAME) and not ours(data[NAME]):
-                raise ValueError(f"同じ名前の別のhookがある: {NAME}")
+                data.pop(NAME, None)
+            elif not now:
+                data[NAME] = new
             else:
-                data[NAME] = {"PreInvocation": [self.handler("agy", "prompt", 25)], "Stop": [self.handler("agy", "stop", 10)]}
+                for event, (handler,) in new.items():
+                    mine = [h for h in now.setdefault(event, []) if self.my_hook(h)]
+                    if mine:
+                        mine[0]["command"] = handler["command"]
+                    else:
+                        now[event].append(handler)
 
         def servers(data):
             s = data.setdefault("mcpServers", {})
-            if s.get(NAME) and not ours(s[NAME]):
-                raise ValueError(f"同じ名前の別のMCPサーバーがある: {NAME}")
-            s.pop(NAME, None) if self.args.remove else s.__setitem__(NAME, self.server())
+            if s.get(NAME) and not self.my_server(s[NAME]):
+                raise Hold(f"同じ名前の別のMCPサーバーがある: {NAME}")
+            s.pop(NAME, None) if self.args.remove else s.__setitem__(NAME, {**s.get(NAME, {}), **self.server()})
             if not s:
                 data.pop("mcpServers")
         self.edit_json(base / "config/hooks.json", hooks)
@@ -289,13 +371,20 @@ class Connection:
 
     def run(self):
         if not self.args.remove:
-            self.runtime()
+            try:
+                self.runtime()
+            except Hold as e:  # 本体を置けなければ、つないでも動かない
+                print(f"  保留  {e}")
+                return 3
         self.claude()
         self.codex()
         self.agy()
         if self.args.remove:
-            for name in ("agent_skills.py", "design_reference_fetch.py", "index.json"):
-                self.put(self.tools / name, None, show=False)
+            for name in RUNTIME:
+                if self.tools.is_symlink() or (self.tools / name).is_symlink():
+                    self.held.append(f"{self.tools / name}: リンクになっているので消さない")
+                else:
+                    self.put(self.tools / name, None, show=False)
         if self.held:
             print("\n手作業が要る物:\n" + "\n".join(f"  保留  {h}" for h in self.held))
         if not self.changed:
@@ -307,17 +396,35 @@ class Connection:
         return 3 if self.held else 0
 
 
-def split_toml(text):
-    """config.tomlから、自分の表だけを抜く。(残り, 自分の表)。次の表の前にあるコメントは残す。"""
-    head = re.compile(r"\s*\[+\s*mcp_servers\s*\.\s*\"?" + re.escape(NAME) + r"\"?\s*[.\]]")
-    rest, mine, inside = [], [], False
+def toml_tables(text):
+    """config.tomlを表ごとに分ける。[(表の名前, 行)]。最初は名前の無い部分。次の表の直前にあるコメントと空行は、次の表に付ける。"""
+    key = r"""(?:[\w-]+|"(?:[^"\\]|\\.)*"|'[^']*')"""
+    head = re.compile(rf"\s*\[\[?\s*({key}(?:\s*\.\s*{key})*)\s*\]\]?\s*(?:#.*)?$")
+    parts, quote_, depth = [([], [])], None, 0
     for line in text.splitlines(keepends=True):
-        if re.match(r"\s*\[", line) and (not inside or not line.lstrip().startswith("[\"")):
-            inside = bool(head.match(line))
-        elif inside and line.lstrip().startswith("#"):
-            inside = False
-        (mine if inside else rest).append(line)
-    return "".join(rest), "".join(mine)
+        m = head.match(line) if not quote_ and depth <= 0 else None
+        if m:
+            name = [json.loads(k) if k[0] == '"' else k.strip("'") for k in re.findall(key, m[1])]
+            last, moved = parts[-1][1], []
+            if len(parts) > 1:
+                while last and (not last[-1].strip() or last[-1].lstrip().startswith("#")):
+                    moved.insert(0, last.pop())
+                while moved and not moved[0].strip():  # 空行は前の表に残す
+                    last.append(moved.pop(0))
+            parts.append((name, [*moved, line]))
+            continue
+        parts[-1][1].append(line)
+        # 何行も続く文字列と配列の中では、[ で始まる行を表と見なさない
+        for t in re.findall(r"""\"{3}|'{3}|"(?:[^"\\]|\\.)*"|'[^'\n]*'|#.*|[\[\]]""", line):
+            if quote_:
+                quote_ = None if t == quote_ else quote_
+            elif t in ('"""', "'''"):
+                quote_ = t
+            elif t[0] == "#":
+                break
+            elif t in "[]":
+                depth += 1 if t == "[" else -1
+    return parts
 
 
 class AppServer:

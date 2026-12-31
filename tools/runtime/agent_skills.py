@@ -18,6 +18,11 @@ import time
 import unicodedata
 from pathlib import Path
 
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 STATE = Path(os.environ.get("AGENT_SKILLS_STATE") or Path.home() / ".cache/agent-skills/state")
@@ -25,9 +30,13 @@ LIMIT = 9000         # 1回に足す文字数の上限。Claude Codeは1万字�
 BODY = 6000          # そのうちSKILL.mdの本文に使う分。続きは道を書いて読ませる
 FETCH_SECONDS = 12   # 依頼文のURLを先に取りに行く時間
 DESIGN = {"site-app-design-workflow", "reference-site-analysis", "frontend-design", "impeccable"}
-MARK = re.compile(r"DRF-[0-9a-f]{10}")
-URL = re.compile(r"https?://[^\s<>\"'`）)」』、。]+", re.I)
-DOMAIN = re.compile(r"(?<![a-z0-9_@./-])((?:[a-z0-9-]+\.)+(?:com|co\.jp|ne\.jp|or\.jp|jp|net|org|io|dev|app|design|ai|shop|tokyo|studio))(?![a-z0-9_-]|\.[a-z0-9])(/[^\s<>\"'`）)」』、。]*)?", re.I)
+MARK = re.compile(r"DRF-[0-9a-f]{10} status=ok")  # 値が取れた結果だけに付く印
+URL = re.compile(r"https?://[a-z0-9\[][\w.~:/?#\[\]@!$&*+,;=%-]*", re.I | re.A)
+HANDS_OFF = re.compile(r"(?:開か|アクセスし|取得し|取りに行か|見に行か|調べ|使わ|見)(?:ない|なく|ず)|(?:取得|アクセス|調べ(?:もの)?)(?:は|も)?(?:不要|禁止|せず|しない|なし)|(?:do not|don't|without) (?:open|fetch|access|visit|brows)", re.I)
+DOMAIN = re.compile(r"(?<![a-z0-9_@./-])((?:[a-z0-9-]+\.)+(?:com|co\.jp|ne\.jp|or\.jp|jp|net|org|io|dev|app|design|ai|shop|tokyo|studio))(?![a-z0-9_-]|\.[a-z0-9])(/[\w.~/%-]*)?", re.I | re.A)
+
+
+CAN_FETCH = (HERE / "design_reference_fetch.py").is_file()  # 参照を調べるskillを入れていない構成には無い
 
 
 def load_index():
@@ -49,7 +58,7 @@ def own_words(prompt):
     text = re.sub(r"<pasted_content\b[^>]*>.*?</pasted_content\b[^>]*>", " ", prompt, flags=re.S)
     text = re.sub(r"<system-reminder>.*?</system-reminder>", " ", text, flags=re.S)
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
-    if len(text.strip()) < 8:
+    if not text.strip():
         text = prompt
     text = unicodedata.normalize("NFKC", text)
     return text if len(text) <= 4000 else text[:3000] + "\n" + text[-1000:]
@@ -94,24 +103,43 @@ def similar(request, index, limit):
 class Session:
     """同じ会話で、同じ本文を何度も足さないための記録。依頼の文章は残さない。"""
 
+    LISTS = ("given", "listed", "fetched", "urls")
+
     def __init__(self, key):
+        self.named = bool(key)  # 会話を見分けられなければ、記録を残さない。別の会話と混ざるため
         self.path = STATE / (hashlib.sha256(str(key).encode()).hexdigest()[:20] + ".json")
         try:
-            self.data = json.loads(self.path.read_text(encoding="utf-8"))
+            self.data = json.loads(self.path.read_text(encoding="utf-8")) if self.named else {}
         except (OSError, ValueError):
             self.data = {}
 
-    def save(self):
+    def save(self, merge=True):
+        if not self.named:
+            return
         try:
             STATE.mkdir(parents=True, exist_ok=True, mode=0o700)
-            tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
-            tmp.write_text(json.dumps(self.data), encoding="utf-8")
-            os.replace(tmp, self.path)
-            for p in STATE.glob("*.json"):
-                if time.time() - p.stat().st_mtime > 14 * 24 * 3600:
-                    p.unlink()
+            with open(STATE / ".lock", "w") as lock:
+                if fcntl:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                self.write(merge)
         except OSError:
             pass
+
+    def write(self, merge):
+        """同時に動いた別のhookが足した分を、消さずに合わせてから書く。"""
+        if merge:
+            try:
+                now = json.loads(self.path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                now = {}
+            for k in self.LISTS:
+                self.data[k] = list(dict.fromkeys(now.get(k, []) + self.data.get(k, [])))
+        tmp = self.path.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(self.data), encoding="utf-8")
+        os.replace(tmp, self.path)
+        for p in STATE.glob("*.json"):
+            if time.time() - p.stat().st_mtime > 14 * 24 * 3600:
+                p.unlink()
 
 
 # ---------------------------------------------------------------- 依頼の直前
@@ -129,13 +157,18 @@ def excerpt(path, room):
 
 
 def urls_in(prompt):
+    """先に取りに行ってよいURL。開かないでほしいと書かれた依頼、鍵や招待の印が入りうる「?」付きのURLは除く。"""
     text, out = own_words(prompt), []
+    if HANDS_OFF.search(text):
+        return []
     for m in URL.finditer(text):
-        out.append(m.group(0).rstrip(".,;:!?"))
-    for m in DOMAIN.finditer(URL.sub(" ", text)):
+        # 日本語のパスは途中で切れる。続きが助詞でなければ、どこまでがURLか決められないので開かない
+        if re.match(r"[^\x00-\x7f]", text[m.end():]) and not re.match(r"[をのみにがはともやでっ、。）」』】・]|(?:風|など|から|参考)", text[m.end():]):
+            continue
+        out.append(m.group(0).rstrip(".,;:!?*"))
+    for m in DOMAIN.finditer(re.sub(r"https?://\S+", " ", text)):
         out.append("https://" + m.group(0))
-    # 鍵や個人の情報が入っていそうなURLは、先回りして開かない
-    return [u for u in dict.fromkeys(out) if not re.search(r"[?&#](?:[^=&]*(?:token|key|auth|sig|code|session|password|email)[^=&]*)=|@", u, re.I)][:2]
+    return [u for u in dict.fromkeys(out) if not re.search(r"[?@#]", u)][:2]
 
 
 def context(prompt, agent, session, index):
@@ -143,16 +176,20 @@ def context(prompt, agent, session, index):
         return ""
     chosen = [(s, hits, d) for s, hits in choose(prompt, index) for d in [skill_dir(s, agent)] if d]
     if not chosen:
-        return ""
+        return ""  # 「B案で進めて」のような続きの依頼では、前の状態を保つ
     names = [s["name"] for s, _, _ in chosen]
+    session.data["design"] = design = CAN_FETCH and bool(DESIGN & set(names))
+    given, listed = session.data.setdefault("given", []), session.data.setdefault("listed", [])
+    found = prefetch(prompt, session) if CAN_FETCH and "reference-site-analysis" in names else []
+    # 本文は、まだ渡していない物を1つだけ足す。呼び出し側が名指ししていれば、自分で読むので足さない
+    body = next((x for x in chosen if x[0]["name"] not in given and x[0]["name"] not in prompt), None)
+    if set(names) <= set(listed) and not body:
+        return "\n".join(found).strip()[:LIMIT]
     by_name = {s["name"]: s for s in index["skills"]}
     route = follow(names, index)
-    given = session.data.setdefault("given", [])
-    if all(n in given for n in names):
-        return ""  # この会話では、もう案内してある
     lines = ["この依頼の言葉に合うskillを、導入済みの一覧（skill-router）から機械で選んだ結果。", ""]
     for s, hits, d in chosen:
-        lines.append(f"- {s['name']}：{s['when']}（一致した語：{'、'.join(hits[:3])}）\n  {d}/SKILL.md")
+        lines.append(f"- {s['name']}：{s['when']}（一致した語：{'、'.join(hits[:3])}）\n  {d}/SKILL.md{'（本文は前に渡した）' if s['name'] in given else ''}")
     if route:
         rest = [(n, skill_dir(by_name[n], agent)) for n in route["skills"][1:] if n in by_name and n not in names]
         rest = [f"{n}（{d}/SKILL.md）" for n, d in rest if d]
@@ -160,30 +197,28 @@ def context(prompt, agent, session, index):
             lines.append(f"- 「{route['task']}」の続き：{' → '.join(rest) or 'なし'}。{route.get('note', '')}")
     lines += ["", "下に本文があるskillは、それが手順になる。本文が無い物は、その工程に入るときにSKILL.mdを読む。依頼と合わない物は使わなくてよい。",
               "使ったskillは、最初の返答に「使ったskill：名前」と1行で書く。返す形式が決まっている依頼では書かない。"]
-    design = bool(DESIGN & set(names))
     if design:
-        session.data["design"] = True
         lines.append("参考サイトの色や寸法は、MCPサーバー agent-skills の design_reference_fetch（無ければ "
                      f"`python3 -I {HERE}/design_reference_fetch.py <URL>`）で取った値を根拠にし、使った参照には取得ID（DRF-…）を添える。")
-        lines += prefetch(prompt, session)
-    first, _, folder = next(x for x in chosen if x[0]["name"] not in given)
-    # 呼び出し側がskillを名指ししていれば、本文は自分で読むので足さない
-    if first["name"] not in prompt:
-        head = "\n".join(lines)
-        body, rest = excerpt(folder / "SKILL.md", min(BODY, LIMIT - len(head) - 300))
-        lines.append(f"\n<skill name=\"{first['name']}\" base=\"{folder}\">\n{body}\n</skill>")
+        lines += found
+    if body:
+        skill, _, folder = body
+        text, rest = excerpt(folder / "SKILL.md", min(BODY, LIMIT - len("\n".join(lines)) - 300))
+        lines.append(f"\n<skill name=\"{skill['name']}\" base=\"{folder}\">\n{text}\n</skill>")
         if rest:
-            lines.append(f"{first['name']} の本文はここまでが前半。続きは {folder}/SKILL.md の{rest}行目から。")
-    session.data["given"] = list(dict.fromkeys(given + names))
+            lines.append(f"{skill['name']} の本文はここまでが前半。続きは {folder}/SKILL.md の{rest}行目から。")
+        given.append(skill["name"])
+    session.data["listed"] = list(dict.fromkeys(listed + names))
     return "\n".join(lines)[:LIMIT]
 
 
 def prefetch(prompt, session):
-    """依頼文に書かれた参考サイトは、モデルの判断を待たずに取りに行く。"""
-    urls = urls_in(prompt)
+    """依頼文に書かれた参考サイトは、モデルの判断を待たずに取りに行く。同じ会話で同じURLは1回だけ。"""
+    seen = session.data.setdefault("urls", [])
+    urls = [u for u in urls_in(prompt) if u not in seen]
     if not urls:
         return []
-    from design_reference_fetch import fetch, report
+    from design_reference_fetch import fetch, measured, report
     end, out = time.monotonic() + FETCH_SECONDS, []
     for u in urls:
         left = end - time.monotonic()
@@ -191,19 +226,21 @@ def prefetch(prompt, session):
             out.append(f"\n{u} は時間が足りず、まだ取っていない。")
             continue
         r = fetch(u, seconds=left)
-        session.data.setdefault("fetched", []).append(r["id"])
-        text = report(r)
-        room = 2400 // len(urls)
-        out.append("\n<design-reference>\n" + (text if len(text) <= room else text[:room].rsplit("\n", 1)[0] + "\n（以下は省いた。全部は design_reference_fetch で見られる）") + "\n</design-reference>")
+        seen.append(u)
+        if measured(r):
+            session.data.setdefault("fetched", []).append(r["id"])
+        # 自動で足す分には、ページの文章を入れない。見出しや区画は、道具を呼んだときに返す
+        text, room = report(r, words=False), 2400 // len(urls)
+        out.append("\n<design-reference>\n" + (text if len(text) <= room else text[:room].rsplit("\n", 1)[0]) + "\n（区画と見出しを含む全部は design_reference_fetch で見られる）\n</design-reference>")
     return out
 
 
 # ---------------------------------------------------------------- 返答の直後
 
-TOUCHES_REFERENCE = re.compile(r"参考(?:サイト|にした|に(?:する|し)|元|例)|参照(?:サイト|先|元|し)|実在サイト|(?:サイト|公式)の(?:実測|実際の)|https?://(?!(?:localhost|127\.))", re.I)
+TOUCHES_REFERENCE = re.compile(r"参考(?:サイト|にした|に(?:する|し)|元|例)|参照(?:サイト|先|元)|実在サイト|公式サイト|(?:サイト|公式)の(?:実測|実際の)")
 STATES_VALUE = re.compile(r"#[0-9a-f]{6}(?![0-9a-z])|(?<![0-9a-z.])\d+(?:\.\d+)?(?:px|rem)(?![a-z])", re.I)
 SAYS_UNFETCHED = re.compile(r"未取得|取得(?:していない|していません|できな|できません|は行っていない)|参照(?:サイト)?は(?:使っていない|使っていません|見ていない|見ていません)")
-REMIND = ("この返答は参考サイトに触れて色や寸法の値も書いているが、この会話には参照を取得した記録（取得ID DRF-…）が無い。"
+REMIND = ("この返答は参考サイトに触れて色や寸法の値も書いているが、この会話には参照の値を取得できた記録（取得ID DRF-…）が無い。"
           "参照に使うURLを design_reference_fetch（無ければ python3 -I {tool} <URL>）で取り、取れた値で案を直して取得IDを添える。"
           "取れない参照は「未取得」と書き、根拠から外す。直した返答の全文を出す。")
 
@@ -248,22 +285,23 @@ def unsupported(data, session):
 
 def run_hook(agent, event, data):
     key = data.get("session_id") or data.get("conversationId") or data.get("transcript_path") or data.get("transcriptPath")
-    session = Session(f"{agent}:{key}")
+    session = Session(key and f"{agent}:{key}")
     if event == "compact":
-        session.data.pop("given", None)  # 要約で本文が消えたので、次の依頼でもう一度足す
-        session.save()
+        # 本文と取得結果が文脈から消えたので、次の依頼でもう一度足す。/clear は別の話になるので、全部を忘れる
+        session.data = {} if data.get("source") == "clear" else {k: v for k, v in session.data.items() if k not in ("given", "listed", "urls")}
+        session.save(merge=False)
         return {}
     if event == "stop":
-        why = unsupported(data, session)
+        why = unsupported(data, session) if session.named else ""
         if why:
             session.save()
         return ({"decision": "continue" if agent == "agy" else "block", "reason": why}) if why else {}
     if agent == "agy" and data.get("invocationNum", 0) != 0:
         return {}  # agyはモデルを呼ぶたびに動く。依頼の最初だけ足す
     text = context(str(data.get("prompt") or data.get("lastUserInput") or ""), agent, session, load_index())
+    session.save()
     if not text:
         return {}
-    session.save()
     if agent == "agy":
         return {"injectSteps": [{"systemMessage": {"systemMessage": text}}]}
     return {"hookSpecificOutput": {"hookEventName": "UserPromptSubmit", "additionalContext": text}}
@@ -351,7 +389,7 @@ def answer(msg):
     if method == "ping":
         return {}
     if method == "tools/list":
-        return {"tools": TOOLS}
+        return {"tools": [t for t in TOOLS if CAN_FETCH or t["name"] != "design_reference_fetch"]}
     if method == "tools/call":
         try:
             return {"content": [{"type": "text", "text": call_tool(params.get("name"), params.get("arguments") or {})}]}
