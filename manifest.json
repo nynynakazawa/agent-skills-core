@@ -94,7 +94,16 @@
       "path": "design/workflow/site-app-design-workflow",
       "status": "default",
       "role": "新規制作の入口。ヒアリング、一枚絵、了承、実装の順を守らせる",
-      "when": "サイト、LP、アプリの画面を新しく作る、または全面的に作り直す。最初に読む"
+      "when": "サイト、LP、アプリの画面を新しく作る、または全面的に作り直す。最初に読む",
+      "triggers": [
+        "(?:サイト|ホームページ|ランディングページ|LP(?![a-z])|web\\s*ページ|アプリ|ダッシュボード|管理画面|画面|UI(?![a-z])).{0,40}(?:作(?:っ|り|る|ろ|成)|つく(?:っ|り|る)|デザイン|リデザイン|リニューアル|刷新|かっこよ|おしゃれ|いい感じ|方向|雰囲気|配色|色と|余白|見た目|方針|構成案)",
+        "(?:作(?:っ|り|る|ろ|成)|つく(?:っ|り|る)|デザイン|リデザイン|リニューアル|刷新|かっこよ|おしゃれ|いい感じ|方向|雰囲気|配色|色と|余白|見た目|方針|構成案).{0,30}(?:サイト|ホームページ|ランディングページ|LP(?![a-z])|web\\s*ページ|アプリ|ダッシュボード|管理画面|画面|UI(?![a-z]))",
+        "(?:landing page|website|web app|app ui|dashboard).{0,60}(?:design|build|create|redesign)|(?:design|build|create|redesign).{0,60}(?:landing page|website|app ui|dashboard)",
+        "(?:色|配色|文字|フォント|余白).{0,20}(?:方針|決め|案)"
+      ],
+      "triggers_not": [
+        "脆弱性|攻撃|(?:不具合|バグ|エラー|テスト|型|lint).{0,20}(?:直|修正|調べ|原因)|文言だけ"
+      ]
     },
     {
       "name": "reference-site-analysis",
@@ -103,7 +112,13 @@
       "path": "design/workflow/reference-site-analysis",
       "status": "default",
       "role": "特定の参考サイトのHTML、CSS、素材を集めて調べる",
-      "when": "参考にしたいサイトのURLが決まっていて、作り方を詳しく調べる"
+      "when": "参考にしたいサイトのURLが決まっていて、作り方を詳しく調べる",
+      "triggers": [
+        "(?:https?://|[a-z0-9-]+\\.(?:com|jp|io|dev|app|design))\\S*.{0,40}(?:みたい|のよう|っぽ|風|参考|雰囲気|真似|分析|寄せ|作り)",
+        "(?:参考|真似|寄せ).{0,30}(?:https?://|[a-z0-9-]+\\.(?:com|jp|io|dev|app|design))",
+        "(?:サイト|ページ).{0,20}(?:作りを|CSS).{0,20}(?:分析|調べ|見)",
+        "(?:参考|実在).{0,12}サイト.{0,40}(?:値|CSS|実際|文字|余白|色)"
+      ]
     },
     {
       "name": "frontend-design",
@@ -131,7 +146,10 @@
         },
         "note": "ライセンス全文はskill内のLICENSE.txt"
       },
-      "when": "新しい画面の色、書体、構図の方向を決める"
+      "when": "新しい画面の色、書体、構図の方向を決める",
+      "triggers": [
+        "(?:配色|書体|フォント|構図|ビジュアル|アートディレクション).{0,20}(?:決め|考え|提案|案|方針)"
+      ]
     },
     {
       "name": "design-taste-frontend",
@@ -209,7 +227,16 @@
         },
         "note": "初回利用時に実行ファイル（約25〜31MB）をGitHub Releasesから取得する（チェックサム照合あり）。IMPECCABLE_OFFLINEとDO_NOT_TRACKではこの取得は止まらない。避ける方法はdocs/impeccable-network.md。hookは登録しない"
       },
-      "when": "方向が決まった画面を実装する。既存の画面を講評する、仕上げる、動きを付ける"
+      "when": "方向が決まった画面を実装する。既存の画面を講評する、仕上げる、動きを付ける",
+      "triggers": [
+        "(?:サイト|ホームページ|ランディングページ|LP(?![a-z])|web\\s*ページ|アプリ|ダッシュボード|管理画面|画面|UI(?![a-z])).{0,30}(?:講評|磨|仕上げ|ブラッシュアップ|作り込|アニメーション|手直し|改善)",
+        "(?:既存|今)の?.{0,10}(?:サイト|ホームページ|ランディングページ|LP(?![a-z])|web\\s*ページ|アプリ|ダッシュボード|管理画面|画面|UI(?![a-z])).{0,30}(?:直|良く|よく)",
+        "AI(?:で作った|っぽ|くさ).{0,20}(?:画面|デザイン|サイト|UI)",
+        "(?:画面|ダッシュボード|サイト|UI|デザイン).{0,12}AI(?:で作った|っぽ|くさ)"
+      ],
+      "triggers_not": [
+        "文章|記事"
+      ]
     },
     {
       "name": "make-interfaces-feel-better",
@@ -238,7 +265,11 @@
           ]
         }
       },
-      "when": "既存の部品の違和感（余白、影、アイコン、動き、反応）を細かく直す"
+      "when": "既存の部品の違和感（余白、影、アイコン、動き、反応）を細かく直す",
+      "triggers": [
+        "(?:ボタン|カード|アイコン|影|角丸|ホバー|モーダル|部品|コンポーネント).{0,30}(?:違和感|ずれ|揃|なめらか|動き|しっくり|整え)",
+        "CSS.{0,12}(?:余白|影|角丸|揃え)"
+      ]
     },
     {
       "name": "web-design-guidelines",
@@ -277,6 +308,9 @@
           "new": "",
           "count": 1
         }
+      ],
+      "triggers": [
+        "(?:UI|画面|デザイン).{0,15}(?:指針|ガイドライン).{0,15}(?:点検|チェック|確認|レビュー)"
       ]
     },
     {
@@ -330,7 +364,10 @@
         },
         "note": "導入していないfrontend-ui-engineeringへの参照をfrontend-designに読み替える"
       },
-      "when": "アクセシビリティを監査する、違反を直す"
+      "when": "アクセシビリティを監査する、違反を直す",
+      "triggers": [
+        "アクセシビリティ|WCAG|a11y|スクリーンリーダー|accessibility|コントラスト比"
+      ]
     },
     {
       "name": "article-writing",
@@ -342,7 +379,14 @@
       "when": "記事、本、エッセイ、note、技術ブログを書く、構成から直す",
       "bundle": {
         "references/composition-principles.md": "writing/shared/composition-principles.md"
-      }
+      },
+      "triggers": [
+        "(?:記事|ブログ|エッセイ|note|コラム|本の章|読み物).{0,25}(?:書|下書き|直|構成|仕上げ)",
+        "(?:write|draft|edit).{0,30}(?:article|blog|essay)"
+      ],
+      "triggers_not": [
+        "論文|修論|卒論"
+      ]
     },
     {
       "name": "cognitive-rhythm-writing",
@@ -398,6 +442,12 @@
           "new": "例外1〜4のどれかの形に収まらない限り",
           "count": 1
         }
+      ],
+      "triggers": [
+        "(?:平坦|単調|退屈|緩急|おもしろくな|面白くな).{0,20}(?:文|記事|原稿|章)?"
+      ],
+      "triggers_not": [
+        "サイト|画面|動画"
       ]
     },
     {
@@ -410,7 +460,12 @@
       "when": "修論、卒論、論文、学会原稿、研究レポートを書く、推敲する。最初に読む",
       "bundle": {
         "references/composition-principles.md": "writing/shared/composition-principles.md"
-      }
+      },
+      "triggers": [
+        "(?:修論|卒論|論文|学会|研究レポート|博論|予稿).{0,40}(?:書|直|推敲|添削|まとめ|構成|考察|序論|結論|要旨|章)",
+        "(?:考察|序論|緒言|関連研究|要旨|アブストラクト).{0,20}(?:書|直|推敲|章)",
+        "(?:write|revise|draft).{0,40}(?:thesis|paper|abstract|dissertation|discussion section)"
+      ]
     },
     {
       "name": "japanese-tech-writing",
@@ -443,7 +498,10 @@
         },
         "note": "Gistなのでリポジトリのスター数は無い"
       },
-      "when": "日本語の技術書、技術解説、論文で、段落と論証を組み立てる"
+      "when": "日本語の技術書、技術解説、論文で、段落と論証を組み立てる",
+      "triggers": [
+        "(?:技術書|技術解説|技術記事|技術文書|解説文).{0,20}(?:書|直|推敲)"
+      ]
     },
     {
       "name": "japanese-writing",
@@ -465,7 +523,14 @@
         "checked": "2026-12-27",
         "note": "整理前の原本（25,451バイト）が公開版と完全に一致する。公開元のアカウント名は、このリポジトリのコミット名義と同じ。今の版は、ほかのskillとの分担を書き足した点が公開版と違う"
       },
-      "when": "日本語の文章全般（報告、README、記事、論文）の語句と記号を整える。短い文章ならこれだけでよい"
+      "when": "日本語の文章全般（報告、README、記事、論文）の語句と記号を整える。短い文章ならこれだけでよい",
+      "triggers": [
+        "(?:文章|段落|文面|文|原稿|文言|メール|報告書|README|説明文|日本語).{0,20}(?:直し|直せ|整え|校正|推敲|リライト|読みやす|書いて|自然に|添削)",
+        "(?:読みにく|硬い|AIっぽ|不自然).{0,15}(?:文|段落|から直|日本語)"
+      ],
+      "triggers_not": [
+        "英語|english|文字化け|(?:画面|ダッシュボード|サイト|UI|デザイン).{0,12}AIっぽ"
+      ]
     },
     {
       "name": "english-writing",
@@ -513,7 +578,14 @@
         },
         "checked": "2026-12-27",
         "note": "公開版に、ほかの文章skillとの分担と、humanizerとの優先順位を書き足した"
-      }
+      },
+      "triggers": [
+        "英(?:語|文).{0,25}(?:書|直|校正|推敲|メール|添削|自然)",
+        "(?:proofread|polish|rewrite|edit).{0,30}(?:english|email|readme|text|paragraph)"
+      ],
+      "triggers_not": [
+        "英語の論文を探"
+      ]
     },
     {
       "name": "security-audit",
@@ -542,7 +614,16 @@
             "https://www.skills.sh/cloudflare/security-audit-skill/security-audit"
           ]
         }
-      }
+      },
+      "triggers": [
+        "脆弱性|セキュリティ.{0,15}(?:点検|監査|レビュー|見て|チェック|診断|確認)|ペンテスト|侵入テスト",
+        "(?:攻撃|悪用|乗っ取|不正アクセス).{0,30}(?:危な|な所|箇所|ないか|見て|される|防)",
+        "(?:security (?:audit|review)|vulnerabilit|pen ?test)",
+        "(?:API|コード|サーバー|アプリ|認証).{0,20}(?:危な|安全か|穴)"
+      ],
+      "triggers_not": [
+        "skill.{0,10}(?:入れ|導入)"
+      ]
     },
     {
       "name": "security-best-practices",
@@ -570,7 +651,10 @@
           ]
         },
         "note": "大元の最新版（HEAD）には無い。5c8f1e2は、このskillが加わったコミット。最後に載っていた49f948f（2026-06-23）と、このskillの中身は同じ。ライセンス全文はskill内のLICENSE.txt"
-      }
+      },
+      "triggers": [
+        "(?:安全な|セキュアな).{0,10}(?:書き方|実装|コード)|secure.by.default|security best practice"
+      ]
     },
     {
       "name": "supply-chain-risk-auditor",
@@ -599,7 +683,10 @@
             "https://www.skills.sh/trailofbits/skills/supply-chain-risk-auditor"
           ]
         }
-      }
+      },
+      "triggers": [
+        "(?:依存|パッケージ|ライブラリ|npm|pip|lockfile).{0,20}(?:危険|脆弱|安全|リスク|監査|点検)|supply.?chain"
+      ]
     },
     {
       "name": "skill-scanner",
@@ -628,7 +715,10 @@
             "https://www.skills.sh/getsentry/skills/skill-scanner"
           ]
         }
-      }
+      },
+      "triggers": [
+        "(?:skill|スキル).{0,25}(?:安全|危険|入れて(?:も|大丈夫)|導入|スキャン|検査)"
+      ]
     },
     {
       "name": "web-research",
@@ -665,6 +755,14 @@
             "note": "導入数はfirecrawl-searchの値。LICENSEファイルは無く、package.jsonにISCと記載。SKILL.mdはGUIDE.mdに改名して束ね、リンクを合わせる"
           }
         }
+      ],
+      "triggers": [
+        "(?:web|ウェブ|ネット|サイト|公式|ドキュメント|URL).{0,20}(?:調べ|検索|集め|抜き出|読んで|まとめて)",
+        "(?:最新|料金|価格|仕様|比較|違い).{0,20}(?:調べ|検索して)",
+        "調べて(?:ほしい|ください|まとめ|教え|$|。)"
+      ],
+      "triggers_not": [
+        "先行研究|論文|文献|バグ|エラー|原因|このフォルダ|コード|脆弱"
       ]
     },
     {
@@ -718,7 +816,12 @@
           ]
         },
         "note": "成果物に大元の論文を引用として足す指示は、ユーザーが同意したときだけに変える"
-      }
+      },
+      "triggers": [
+        "(?:先行研究|文献|論文).{0,25}(?:探|調べ|集め|レビュー|サーベイ|まとめ|実在|確認)",
+        "literature review|systematic review|find (?:papers|studies)",
+        "(?:参考文献|引用).{0,15}(?:実在|確か|本物)"
+      ]
     },
     {
       "name": "last30days",
@@ -755,6 +858,9 @@
       },
       "example_links": [
         "url"
+      ],
+      "triggers": [
+        "(?:最近|直近|今月|ここ1か月).{0,20}(?:評判|反応|話題|口コミ|トレンド)|last ?30 ?days"
       ]
     },
     {
@@ -800,7 +906,12 @@
             "https://www.skills.sh/obra/superpowers/systematic-debugging"
           ]
         }
-      }
+      },
+      "triggers": [
+        "(?:バグ|不具合|エラー|例外|クラッシュ|落ち|動かな|失敗).{0,40}(?:直|原因|調べ|見て|なぜ|解決|修正)",
+        "(?:テスト|ビルド).{0,15}(?:落ち|失敗|通らな)",
+        "(?:fix|debug|why).{0,40}(?:bug|error|crash|fail)"
+      ]
     },
     {
       "name": "verification-before-completion",
@@ -861,6 +972,9 @@
       },
       "example_links": [
         ".playwright-cli/"
+      ],
+      "triggers": [
+        "playwright|(?:ブラウザ|画面).{0,15}(?:操作|テスト|自動|動作確認)|E2E"
       ]
     }
   ],

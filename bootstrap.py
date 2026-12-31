@@ -3,7 +3,7 @@
 
   python3 bootstrap.py --dry-run    予定だけを出す
   python3 bootstrap.py              入れる
-  python3 bootstrap.py --no-rules --no-roles   skillだけを入れる
+  python3 bootstrap.py --no-rules --no-connect --no-roles   skillだけを入れる
 
 ほかの引数（--with、--without、--overlay、--backup など）は install.py の apply に渡す。
 非公開の物は、権限の無い端末では飛ばして、その旨を出す。
@@ -48,6 +48,9 @@ def skills(args, rest):
     if code in (0, 3) and not args.no_rules:
         overlay = [x for i, x in enumerate(shared) if x.startswith("--overlay") or (i and shared[i - 1] == "--overlay")]
         code = run(*install, "rules", *dry, *overlay) or code
+    if code in (0, 3) and not args.no_connect:
+        trust = ["--trust-codex-hooks"] if args.trust_codex_hooks else []
+        code = run(*install, "connect", *dry, *trust, *shared) or code
     return code
 
 
@@ -99,6 +102,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-rules", action="store_true", help="CLAUDE.mdとAGENTS.mdに指示を足さない")
+    ap.add_argument("--no-connect", action="store_true", help="skillを自動で渡すhookと、MCPサーバーをつながない")
+    ap.add_argument("--trust-codex-hooks", action="store_true", help="このリポジトリのhookを、Codexに信頼済みとして記録する。tools/runtime/ を読んでから付ける")
     ap.add_argument("--no-roles", action="store_true", help="ai-roles（担当分けと権限設定）を反映しない")
     args, rest = ap.parse_known_args()
     parts = {c["id"]: c for c in json.loads((ROOT / "registry.json").read_text(encoding="utf-8"))["components"]}

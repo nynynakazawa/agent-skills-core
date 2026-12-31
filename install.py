@@ -13,6 +13,7 @@
   python3 install.py build <出力先>        submodule無しで使える配布用フォルダを作る
   python3 install.py tree                  分類ツリーを出す（--write でREADME.mdとINDEX.mdに書く）
   python3 install.py rules                 CLAUDE.mdとAGENTS.mdに、skill-routerを読む指示を足す（--dry-run、--remove）
+  python3 install.py connect               依頼に合うskillを自動で渡すhookと、道具のMCPサーバーをつなぐ（--dry-run、--remove）
 
 共通の絞り込み: --category writing/japanese  --skill NAME  --target ID  --with NAME  --without NAME
 非公開のskill集（オーバーレイ）があれば一緒に入れる: --overlay <フォルダ>、または --overlay none
@@ -36,8 +37,12 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import types
 import zlib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import connect  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 MARKER = ".skill-source.json"
@@ -363,7 +368,7 @@ def installed(manifest, args):
     """
     names = {s["name"] for s in manifest["skills"]
              if (s["status"] == "default" or s["name"] in args.with_) and s["name"] not in args.without and has_command(s)}
-    if args.command not in ("apply", "status", "diff") or not (args.skill or args.category):
+    if args.command not in ("apply", "status", "diff", "connect") or not (args.skill or args.category):
         return names
     chosen = {s["name"] for s in select(manifest, args)[0]}
     return {n for n in names if n in chosen or (hub_path(manifest) / n / "SKILL.md").is_file()}
@@ -1027,6 +1032,17 @@ def prepare(todo, backup):
 
 
 def cmd_apply(manifest, args):
+    code = apply_skills(manifest, args)
+    if not args.dry_run and not args.target:
+        connect.refresh(types.SimpleNamespace(**globals()), manifest, args)
+    return code
+
+
+def cmd_connect(manifest, args):
+    return connect.run(types.SimpleNamespace(**globals()), manifest, args)
+
+
+def apply_skills(manifest, args):
     if args.backup:
         found = against_backup(manifest, args.backup)
         if found:
@@ -1271,6 +1287,13 @@ def check_manifest(manifest):
         for n in r["skills"]:
             if n not in names:
                 yield f"案内に、無いskillが出てくる: {n}"
+    for s in manifest["skills"]:
+        for p in s.get("triggers", []) + s.get("triggers_not", []):
+            try:
+                if re.search(p, ""):
+                    yield f"{s['name']}: 何にでも合う語がある: {p}"
+            except re.error as e:
+                yield f"{s['name']}: triggersの書き方が違う（{e}）: {p}"
     for r in manifest["retired"]:
         if r["replaced_by"] not in names and r["replaced_by"] != "なし":
             yield f"撤去 {r['name']}: 代わりのskillが無い: {r['replaced_by']}"
@@ -1352,7 +1375,7 @@ def cmd_build(manifest, args):
             for s in chosen for v in ["default", *s.get("variants", {})]]
     for s, name, files in made:
         write_tree(files, (out if s["_root"] == str(ROOT) else out / "overlay") / "dist" / name)
-    for f in ("install.py", "bootstrap.py", "manifest.json", "registry.json", "known-digests.json", "README.md", "INDEX.md", "LICENSE"):
+    for f in ("install.py", "connect.py", "bootstrap.py", "manifest.json", "registry.json", "known-digests.json", "README.md", "INDEX.md", "LICENSE"):
         shutil.copy2(ROOT / f, out / f)
     for d in ("tools", "docs", "licenses", "router"):
         shutil.copytree(ROOT / d, out / d, ignore=shutil.ignore_patterns(*IGNORE))
@@ -1377,6 +1400,8 @@ def rule_files():
     .claude と .codex は apply が作るので、まだ無くても予定に出す。
     """
     home, out = Path(os.environ["HOME"]), {}
+    if (home / ".gemini/antigravity-cli").is_dir():
+        out[Path(os.path.realpath(home / ".gemini/GEMINI.md"))] = [home / ".agents/skills"]
     for folder, name in ((".claude", "CLAUDE.md"), (".claude-homes/*", "CLAUDE.md"), (".codex", "AGENTS.md"), (".codex-homes/*", "AGENTS.md")):
         for d in sorted(home.glob(folder)) if "*" in folder else [home / folder]:
             if d.is_dir() or "*" not in folder:
@@ -1497,6 +1522,10 @@ def main():
     p = sub.add_parser("rules", parents=[common])
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--remove", action="store_true", help="足した指示を外す")
+    p = sub.add_parser("connect", parents=[common])
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--remove", action="store_true", help="足したhookとMCPサーバーを外す")
+    p.add_argument("--trust-codex-hooks", action="store_true", help="このリポジトリが作るhookを、Codexに信頼済みとして記録する。中身（tools/runtime/）を読んでから付ける")
     args = parser.parse_args()
     try:
         # 戻すときと保存するときは、非公開分やmanifestが壊れていても動くようにする

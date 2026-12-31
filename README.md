@@ -72,7 +72,7 @@ cd agent-skills-core
 python3 install.py fetch                     # 他者のskillを、固定した版で取る
 python3 install.py backup ~/skills-backup    # 今の状態を保存する
 python3 bootstrap.py --dry-run               # 予定を見る
-python3 bootstrap.py                         # 入れる
+python3 bootstrap.py                         # 入れる（Codexのhookも信頼するなら --trust-codex-hooks を付ける）
 ```
 
 非公開分も使う端末では、`fetch` の前に、隣のフォルダへ取っておく（権限が要る）。フォルダの名前は、公開分のフォルダの名前に `-private` を付けた物にする。違う名前だと見つからない。
@@ -94,7 +94,32 @@ git clone https://github.com/nynynakazawa/agent-skills-private.git ../agent-skil
 
 ## 作業に合うskillが選ばれる仕組み
 
-1. `bootstrap.py`（または `install.py rules`）が、`CLAUDE.md` と `AGENTS.md` の末尾に、作業の前に `skill-router` を読む指示を足す。印の外は変えない。足すのは `skill-router` が入っている構成だけである。前の版は `~/.local/state/writing-design-skills/rules/` に残る。`install.py rules --remove` で外れる。
+指示文だけだと、短い依頼ではモデルが読み飛ばすことがある。そこで、指示文のほかに、モデルの判断を通らない仕組みを2つつなぐ。どちらも `bootstrap.py`（または `install.py connect`）が設定する。
+
+| 仕組み | すること | モデルの判断 |
+|---|---|---|
+| 依頼の直前のhook | 依頼文の語（`manifest.json` の `triggers`）からskillを選び、読む順番と、最初のskillの本文を文脈に足す。デザインの依頼に参考サイトのURLがあれば、HTMLとCSSを先に取って値の表も足す | 通らない |
+| 返答の直後のhook | デザインの返答に参考サイトの話と色や寸法の値があるのに、取得の記録が無ければ、1回だけ直させる | 通らない |
+| MCPサーバー `agent-skills` | `skill_search`、`skill_read`、`design_reference_fetch` の3つの道具を出す | 使うかはモデルが決める |
+| 指示文 | `skill-router` を読み、使ったskillを最初に書く | モデルが従う |
+
+```bash
+python3 install.py connect --dry-run              # 予定
+python3 install.py connect --trust-codex-hooks    # つなぐ
+python3 install.py connect --remove               # 外す
+python3 ~/.agents/skill-tools/agent_skills.py search "カフェのLPを作りたい"   # 何が選ばれるかを見る
+```
+
+- 本文を足すのは、会話ごと、skillごとに1回だけで、1回に9,000字までとする。合う語が無い依頼には何も足さない。`AGENT_SKILLS_HOOK=off` で止まる。
+- hookは、失敗しても依頼を止めない。失敗は `~/.cache/agent-skills/state/errors.log` に残る。
+- 依頼文にあるURLは、モデルが読む前に取りに行く。鍵やメールアドレスが入っていそうなURL、手元や社内のアドレスは開かない。
+- Codexは、信頼したhookだけを動かす。`--trust-codex-hooks` は、このリポジトリが作る3件だけを信頼済みとして記録する。付けなければ、Codexで `/hooks` を開いて自分で信頼する。信頼はhookのコマンドに対する物なので、`~/.agents/skill-tools/` の中身を更新しても聞き直されない。付ける前に `tools/runtime/` を読む。
+- 書き換える前の設定は `~/.local/state/writing-design-skills/connect/` に残る。ほかのhook、MCPサーバー、権限の設定には触らない。
+- サブエージェントへの依頼文には、Claude Codeの依頼直前のhookが動かない。任せる側が、使うskillを依頼文に書く。
+
+指示文と、選ぶ元になる情報は次のとおり。
+
+1. `bootstrap.py`（または `install.py rules`）が、`CLAUDE.md` と `AGENTS.md`、agyがあれば `GEMINI.md` の末尾に、作業の前に `skill-router` を読む指示を足す。印の外は変えない。足すのは `skill-router` が入っている構成だけである。前の版は `~/.local/state/writing-design-skills/rules/` に残る。`install.py rules --remove` で外れる。
 2. `skill-router` には、その環境に入れたskillだけのツリー、重ねる順番、食い違ったときの決まりが入っている。導入のたびに `manifest.json` から作る。
 3. エージェントはツリーから葉を選び、そのSKILL.mdを読んで始める。
 
@@ -117,7 +142,8 @@ python3 install.py restore <退避ID>  # 適用前に戻す
 python3 install.py backup <保存先>   # 導入先を丸ごと保存し、元と照合する
 python3 install.py compare <保存先>  # その保存と今の導入先を比べる
 python3 install.py tree --write      # manifestを直したあと、READMEのツリーとINDEX.mdを作り直す
-python3 install.py rules --dry-run   # CLAUDE.mdとAGENTS.mdに足す指示を見る
+python3 install.py rules --dry-run   # CLAUDE.md、AGENTS.md、GEMINI.mdに足す指示を見る
+python3 install.py connect --dry-run # hookとMCPサーバーの設定を見る
 ```
 
 同じ内容で何度 `apply` しても、2回目からは何も変わらない。終了コードは、0が完了、1が差分や問題あり、2がエラーで停止、3が「一部だけ済み、触っていない物が残っている」を表す。
@@ -174,7 +200,7 @@ ClaudeとCodexの構成ごとと、agyの一覧に、各skillが1回ずつ出る
 
 1. スター数、導入数、更新日、ライセンスを大元のページで確かめる。`skill-scanner` で中身を調べ、自分でも読む。
 2. 分類に合う場所へ、自作ならフォルダを作り、他者の物なら `git submodule add` で置く。
-3. `manifest.json` に、分類（`category`）、役割（`role`）、使う場面（`when`）を書く。ほかと重なるなら、`routes`（重ねる順番）と `rules`（食い違ったときの決まり）も書く。
+3. `manifest.json` に、分類（`category`）、役割（`role`）、使う場面（`when`）、依頼文から選ぶための語（`triggers`、正規表現。選ばない語は `triggers_not`）を書く。ほかと重なるなら、`routes`（重ねる順番）と `rules`（食い違ったときの決まり）も書く。
 4. `python3 install.py tree --write` と `python3 install.py verify` を通す。空の枝、案内に出てくる無い名前、READMEとの食い違いは `verify` が見つける。
 
 個人、事業、私生活に関わるskillは、公開のこのリポジトリに入れず、非公開分に入れる。
@@ -208,6 +234,6 @@ python3 install.py build <出力先> --originals <棚卸し時の原本のフォ
 
 ## ライセンス
 
-自作の物（`install.py`、`bootstrap.py`、`router/`、`tools/`、`tests/`、`docs/`、`writing/shared/` と、分類ツリーで「自作」と付いたskillの本文）は [MIT](LICENSE) とする。`japanese-writing` の本文の一部は、k16shikano氏のGist（[Unlicense](licenses/k16shikano-gist-Unlicense.txt)）と一致する。`licenses/` には、大元から写したライセンス文を置く。submoduleで参照する物に、このリポジトリのMITは及ばない。
+自作の物（`install.py`、`connect.py`、`bootstrap.py`、`router/`、`tools/`、`tests/`、`docs/`、`writing/shared/` と、分類ツリーで「自作」と付いたskillの本文）は [MIT](LICENSE) とする。`japanese-writing` の本文の一部は、k16shikano氏のGist（[Unlicense](licenses/k16shikano-gist-Unlicense.txt)）と一致する。`licenses/` には、大元から写したライセンス文を置く。submoduleで参照する物に、このリポジトリのMITは及ばない。
 
 他者のskillは、それぞれのライセンスに従う。導入時に、各skillのフォルダへライセンス文と `.skill-source.json`（大元、コミット、変更の有無）を入れる。`web-design-guidelines` の大元にはLICENSEファイルが無く、READMEに「MIT」とだけ書かれている。`firecrawl/cli` も同じで、`package.json` に「ISC」とだけ書かれている。どちらも、その記載を写した通知を `licenses/` に置き、導入時に同梱する。`supply-chain-risk-auditor` はCC BY-SA 4.0なので、本文を変えて配るなら同じ条件にする。

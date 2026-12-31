@@ -300,7 +300,7 @@ class LayerTest(unittest.TestCase):
 
     def test_bootstrap_reports_an_odd_ai_roles_folder(self):
         (self.home / "ai-roles").mkdir()
-        out = self.run_cli(script="bootstrap.py")
+        out = self.run_cli("--no-connect", script="bootstrap.py")
         self.assertIn("飛ばした  ai-roles", out)
         self.assertIn("飛ばした  skills-private", out)
 
@@ -310,13 +310,13 @@ class LayerTest(unittest.TestCase):
         self.assertIn(".claude/CLAUDE.md（新）", out)
         self.assertFalse((self.home / ".agents").exists())
         self.assertFalse((self.home / ".claude/CLAUDE.md").exists())
-        out = self.run_cli("--no-roles", "--without", "impeccable", script="bootstrap.py")
+        out = self.run_cli("--no-roles", "--no-connect", "--without", "impeccable", script="bootstrap.py")
         self.assertIn("飛ばした  ai-roles", out)
         self.assertNotIn("impeccable", self.names(".agents"))
         self.assertTrue((self.home / ".claude/CLAUDE.md").is_file())
         saved = self.home / "saved"
         self.run_cli("backup", saved)
-        self.run_cli("--no-roles", "--without", "impeccable", "--backup", saved, script="bootstrap.py")
+        self.run_cli("--no-roles", "--no-connect", "--without", "impeccable", "--backup", saved, script="bootstrap.py")
 
 
 if __name__ == "__main__":

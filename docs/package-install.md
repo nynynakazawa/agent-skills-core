@@ -51,7 +51,7 @@ python3 bootstrap.py --backup "$BACKUP"; echo "exit $?"
 python3 install.py apply        # 2回目は「変更なし」
 ```
 
-`ai-roles` があると、担当分けと権限設定も反映する。要らなければ `--no-roles`、`CLAUDE.md` と `AGENTS.md` に指示を足さないなら `--no-rules` を付ける。表示される退避IDと、`ai-roles-sync` の退避の日時を控える。
+`ai-roles` があると、担当分けと権限設定も反映する。要らなければ `--no-roles`、`CLAUDE.md`、`AGENTS.md`、`GEMINI.md` に指示を足さないなら `--no-rules`、hookとMCPサーバーをつながないなら `--no-connect` を付ける。Codexのhookは `--trust-codex-hooks` を付けるか、Codexの `/hooks` で信頼するまで動かず、`exit 3` になる。表示される退避IDと、`ai-roles-sync` の退避の日時を控える。
 
 ## 5. 確かめる
 
