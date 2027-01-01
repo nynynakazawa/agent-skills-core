@@ -97,13 +97,14 @@ class ChooseTest(Installed):
         "テストが落ちてるから直して": "systematic-debugging",
         "ダッシュボードがAIっぽいから直して": "impeccable",
         "noteの記事を書いて": "article-writing",
+        "noteを書いて": "article-writing",
         "このskill入れて安全？": "skill-scanner",
         "https://example.com の配色を教えて": "reference-site-analysis",
         "build a web app": "site-app-design-workflow",
         "この文章、単調でおもしろくない": "cognitive-rhythm-writing",
     }
     NOTHING = ("おはよう", "OKとだけ答えてください", "git statusを見せて", "この関数の名前を変えて", "サイトをデプロイして", "文字化けを直して",
-               "3行目のtypoを直して", "この表をCSVにして", "ソートが単調増加か確認して", "文字列の変換案を出して", "")
+               "3行目のtypoを直して", "この表をCSVにして", "ソートが単調増加か確認して", "文字列の変換案を出して", "goal-note が出た。直して", "")
 
     def test_the_right_skill_comes_first(self):
         index = json.loads((self.tools / "index.json").read_text(encoding="utf-8"))
@@ -130,7 +131,7 @@ class ChooseTest(Installed):
         with self.subTest("別の種類の依頼が来たら、その本文を足す"):
             self.assertIn('<skill name="security-audit"', self.text("脆弱性を点検して"))
         with self.subTest("要約されたあとは、もう一度足す"):
-            self.assertEqual(self.hook("", event="compact"), {})
+            self.assertIn('<skill name="security-audit"', self.text("", event="compact", source="compact"), "最後に使った物を、すぐに戻す")
             self.assertIn('<skill name="academic-writing"', self.text("修論の考察の章を書いて"))
 
     def test_every_body_fits(self):
@@ -226,6 +227,272 @@ class ChooseTest(Installed):
         self.assertEqual(agent.urls_in("https://example.com/a?token=abc と https://u:p@example.com を参考に"), [])
 
 
+class UnmatchedTest(Installed):
+    """語で選べない依頼。続き、skillの催促、作業の依頼、雑談を分ける。"""
+    AGAIN = ("続きお願い", "続き", "つづきやって", "続けて", "続けてください", "再開して", "前回の続きから", "昨日の件お願い", "さっきのやつ、もう少し短く", "continue", "続きは？",
+             "続きの実装を進めて", "引き続き作業を進めて", "続けてもらっていい？", "残りもよろしく", "そのまま進めてください")
+    ASKS = ("適切なスキル使って", "skill使って", "スキルを使ってください", "合うスキルを選んで", "ちゃんとskill読んでからやって", "use the right skills", "スキルを使ってもらえる？", "合うスキルでお願い")
+    WORK = ("会議の議事録まとめて", "新入社員向けの研修の企画を考えて", "売上を集計してグラフ化して", "予約機能を追加して", "取引先への提案資料を作りたい", "プレゼン資料お願い",
+            "請求書の雛形作れる？", "引っ越しの手順を一覧にまとめてくれる？", "B案で進めて", "新しい機能の設計をしたいんだけど", "refactor the auth module", "議事録が必要です",
+            "イベントの台本を作ってもらえますか？", "APIのテストを追加しといて", "資料作って明日使うから",
+            "議事録をまとめてもらっていい？", "日程を調整して", "予算を表にして", "これを短くして", "重複を取り除いて", "スキルを使わないとだめな仕事。台本を作って")
+    CHAT = ("おはよう", "ありがとう！", "OKとだけ答えてください", "git statusを見せて", "なんで空は青いの？", "3行目のtypoを直して", "ソートが単調増加か確認して", "今日もよろしくお願いします",
+            "引き続きよろしくお願いします", "手続きを教えて", "続きが気になるドラマだった", "2日続けて雨だね", "電車が再開したらしい", "さっきの件ありがとう", "資料作ってくれてありがとう",
+            "昨日ケーキを作って楽しかった", "どうやって作るの？", "どうすれば資料作れる？", "Pythonのリストって何？", "何か面白い話して", "コミュニケーションスキルを使って働く人", "スキルって何？",
+            "どのスキルを使ったの？", "what is a monad?", "does this make sense?", "旅行したい", "進めていい？", "確認ありがとう", "スキルは使わないで議事録をまとめて", "",
+            "スキルは使わなくていいから資料作って", "さっきの件どうなった？", "昨日の件って何だっけ？", "スキルを使っていい？", "スキル使ってないよね？", "資料を作ってみたよ",
+            "続けなくていいよ", "続きは明日でいいよ", "表を作ってから寝たよ", "資料を作っているところだよ")
+    TABLE = "\n選定表\n"
+
+    def log(self, *calls, name="t.jsonl"):
+        p = self.home / name
+        with open(p, "a", encoding="utf-8") as f:
+            for c in calls:
+                f.write(json.dumps(c, ensure_ascii=False) + "\n")
+        return str(p)
+
+    @staticmethod
+    def claude_call(tool, **args):
+        return {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": tool, "input": args}]}}
+
+    def test_kinds(self):
+        index = json.loads((self.tools / "index.json").read_text(encoding="utf-8"))
+
+        def ask(text):  # 依頼ごとに新しい会話
+            return agent.context(text, "codex", agent.Session(""), index)
+        with mock.patch.object(agent, "skill_dir", lambda s, _: self.home / ".agents/skills" / s["name"]):
+            for kind, texts in (("続きの依頼だが", self.AGAIN), ("skillを使うように頼まれた", self.ASKS), ("作業の依頼だが", self.WORK)):
+                for text in texts:
+                    with self.subTest(text):
+                        out = ask(text)
+                        self.assertTrue(out.startswith(kind), out[:60])
+                        self.assertIn(self.TABLE, out)
+                        self.assertIn("skill_read", out)
+                        self.assertLessEqual(len(out), 4000)
+            for text in self.CHAT:
+                with self.subTest(text):
+                    self.assertEqual(ask(text), "")
+
+    def test_table_lists_what_requests_can_choose(self):
+        table = self.text("適切なスキル使って").split(self.TABLE)[1]
+        names = [s["name"] for s in MANIFEST["skills"] if s.get("triggers")]
+        self.assertEqual([x[2:].split("：")[0] for x in table.splitlines() if x.startswith("- ")], names)
+        self.assertIn("【デザイン】", table)
+
+    def test_table_is_given_once(self):
+        self.assertIn(self.TABLE, self.text("会議の議事録まとめて"))
+        self.assertEqual(self.text("B案で進めて"), "")
+        again = self.text("適切なスキル使って")
+        self.assertIn("前に渡した", again)
+        self.assertLess(len(again), 200)
+        self.text("", event="compact", source="compact")
+        self.assertIn(self.TABLE, self.text("B案で進めて"), "要約で消えたら、もう一度渡す")
+
+    def test_continuing_points_at_the_skill_in_use(self):
+        self.text("修論の考察の章を書いて")
+        again = self.text("続きお願い")
+        self.assertIn("academic-writing", again)
+        self.assertNotIn("<skill name", again, "本文が文脈に残っている間は、重ねて渡さない")
+        self.assertLess(len(again), 250)
+        self.assertEqual(self.text("ありがとう！"), "")
+
+    def test_other_work_in_the_same_conversation_gets_one_line(self):
+        self.text("修論の考察の章を書いて")
+        hint = self.text("会議の議事録まとめて")
+        self.assertIn("skill_search", hint)
+        self.assertLess(len(hint), 300)
+        self.assertEqual(self.text("B案で進めて"), "", "同じ状態では1回だけ")
+
+    def test_compaction_brings_the_body_back(self):
+        for who in ("claude", "codex"):
+            with self.subTest(who):
+                self.text("カフェのLPを作りたい", who, session=who)
+                out = self.hook("", who, event="compact", session=who, source="compact")["hookSpecificOutput"]
+                self.assertEqual(out["hookEventName"], "SessionStart")
+                self.assertIn('<skill name="site-app-design-workflow"', out["additionalContext"])
+                self.assertLessEqual(len(out["additionalContext"]), agent.LIMIT)
+                self.assertNotIn("<skill name", self.text("続きお願い", who, session=who), "戻したばかりの本文は重ねない")
+                self.assertEqual(self.hook("", who, event="compact", session=who, source="clear"), {})
+                self.assertIn(self.TABLE, self.text("続きお願い", who, session=who), "/clearのあとは新しい会話")
+
+    def test_skills_the_model_opened_are_remembered(self):
+        """選定表を見てモデルが自分で読んだ物も、続きと要約のあとで使う。"""
+        calls = {
+            "claude": self.claude_call("mcp__agent-skills__skill_read", name="japanese-writing"),
+            "codex": {"payload": {"type": "custom_tool_call", "name": "exec", "input": 'await tools.mcp__agent_skills__skill_read({name:"japanese-writing"})'}},
+            "agy": {"type": "PLANNER_RESPONSE", "tool_calls": [{"name": "mcp_agent-skills_skill_read", "args": {"name": '"japanese-writing"'}}]},
+        }
+        for who, call in calls.items():
+            with self.subTest(who):
+                path = self.log({"type": "x"}, name=f"{who}.jsonl")
+                both = dict(session=who, transcript_path=path)
+                self.hook("会議の議事録まとめて", who, invocationNum=0, **both)
+                self.log(call, name=f"{who}.jsonl")
+                self.assertEqual(self.hook("", who, event="stop", last_assistant_message="できた", **both), {})
+                self.assertIn("japanese-writing", json.dumps(self.hook("続きお願い", who, invocationNum=0, **both), ensure_ascii=False))
+                if who != "agy":
+                    self.assertIn('<skill name="japanese-writing"', self.text("", who, event="compact", source="compact", **both))
+        with self.subTest("SkillとファイルもOK。書いた文章や長いコマンドの中の名前は数えない"):
+            s = agent.Session("")
+            path = self.log(self.claude_call("Skill", skill="impeccable"), self.claude_call("Read", file_path="/h/.claude/skills/security-audit/SKILL.md"),
+                            self.claude_call("Write", content="x" * 5000 + "/web-research/SKILL.md"), {"type": "user", "message": {"content": "/frontend-design/SKILL.md"}}, name="other.jsonl")
+            agent.note_opened({"transcript_path": path}, s, json.loads((self.tools / "index.json").read_text(encoding="utf-8")))
+            self.assertEqual(s.data["last"], ["impeccable", "security-audit"])
+            half = json.dumps(self.claude_call("Skill", skill="web-research"))
+            for text, want in (("x" * 6_000_000 + "\n" + half[:30], 2), (half[30:] + "\n" + "x" * 6_000_000 + "\n", 3)):
+                with open(path, "a", encoding="utf-8") as f:
+                    f.write(text)
+                agent.note_opened({"transcript_path": path}, s, json.loads((self.tools / "index.json").read_text(encoding="utf-8")))
+                self.assertEqual(len(s.data["last"]), want, "書きかけの行と、あとに続く長い行に隠れた行も落とさない")
+            before = dict(s.data)
+            agent.note_opened({"transcript_path": path}, s, {"skills": []})
+            self.assertEqual(s.data, before, "読んだ所は、もう一度読まない")
+
+    def test_agy_forgets_after_a_long_log(self):
+        """agyは要約を知らせないので、ログの伸びで見る。"""
+        path = self.log({"type": "x"}, name="long.jsonl")
+        def ask(text):
+            return json.dumps(self.hook(text, "agy", invocationNum=0, transcriptPath=path), ensure_ascii=False)
+        ask("修論の考察の章を書いて")
+        self.assertNotIn("<skill name", ask("続きお願い"))
+        self.log({"type": "GENERIC", "content": "x" * agent.AGY_FORGETS}, name="long.jsonl")
+        self.assertIn("<skill name", ask("続きお願い"))
+        self.assertNotIn("<skill name", ask("続きお願い"))
+
+    def test_agy_log_that_was_replaced(self):
+        path = self.log({"type": "GENERIC", "content": "x" * 5000}, name="new.jsonl")
+        ask = lambda text: json.dumps(self.hook(text, "agy", invocationNum=0, transcriptPath=path), ensure_ascii=False)
+        ask("修論の考察の章を書いて")
+        Path(path).write_text('{"type": "x"}\n')
+        self.assertIn("<skill name", ask("続きお願い"))
+
+    def test_agy_counts_from_the_body_not_from_short_notes(self):
+        path = self.log({"type": "x"}, name="steps.jsonl")
+        got = []
+        for text in ("修論の考察の章を書いて", "続きお願い", "続きお願い", "続きお願い"):
+            got.append("<skill name" in json.dumps(self.hook(text, "agy", invocationNum=0, transcriptPath=path), ensure_ascii=False))
+            self.log({"type": "GENERIC", "content": "x" * (agent.AGY_FORGETS * 6 // 10)}, name="steps.jsonl")
+        self.assertEqual(got, [True, False, True, False])
+
+    def test_records_cleared_by_another_hook_stay_cleared(self):
+        for everything in (True, False):
+            with self.subTest(everything), mock.patch.object(agent, "STATE", Path(tempfile.mkdtemp())):
+                self.addCleanup(shutil.rmtree, agent.STATE)
+                s = agent.Session("x")
+                s.data.update(given=["a"], last=["a"])
+                s.save()
+                late, now = agent.Session("x"), agent.Session("x")
+                now.forget(everything)
+                now.save(merge=False)
+                late.data["opened"] = ["a"]
+                late.save()
+                d = agent.Session("x").data
+                self.assertEqual((d.get("given"), d.get("opened"), d.get("last")), (None, None, None if everything else ["a"]))
+
+    def test_clear_wins_over_a_late_compaction(self):
+        with mock.patch.object(agent, "STATE", Path(tempfile.mkdtemp())):
+            self.addCleanup(shutil.rmtree, agent.STATE)
+            s = agent.Session("x")
+            s.data.update(given=["a"], last=["a"], read_to=10)
+            s.save()
+            late, stop, clear = agent.Session("x"), agent.Session("x"), agent.Session("x")
+            stop.data["read_to"] = 90
+            stop.save()
+            clear.forget(True)
+            clear.save(merge=False)
+            self.assertEqual(agent.Session("x").data, {"generation": 1, "read_to": 90}, "読んだ所は巻き戻さない")
+            late.forget()
+            late.data["given"] = ["a"]
+            late.save(merge=False)
+            self.assertNotIn("given", agent.Session("x").data)
+
+    def test_new_work_stays_first_when_hooks_overlap(self):
+        for a_first in (True, False):
+            with self.subTest(a_first), mock.patch.object(agent, "STATE", Path(tempfile.mkdtemp())):
+                self.addCleanup(shutil.rmtree, agent.STATE)
+                s = agent.Session("x")
+                s.data.update(last=["old"], read_to=100)
+                s.save()
+                stop, prompt = agent.Session("x"), agent.Session("x")
+                stop.data.update(last=["old", "sub"], read_to=400)
+                prompt.data.update(last=["new"], read_to=200)
+                prompt.switched = True
+                for one in ((stop, prompt) if a_first else (prompt, stop)):
+                    one.save()
+                d = agent.Session("x").data
+                self.assertEqual((d["read_to"], d["last"][0], set(d["last"])), (400, "new", {"new", "old", "sub"}))
+
+    def test_failed_reads_do_not_count(self):
+        call = self.claude_call("Read", file_path="/s/academic-writing/SKILL.md")
+        call["message"]["content"][0]["id"] = "t1"
+        path = self.log(call, {"type": "user", "message": {"content": [{"type": "tool_result", "tool_use_id": "t1", "is_error": True, "content": "x"}]}}, name="failed.jsonl")
+        self.assertIn('<skill name="academic-writing"', self.text("修論の考察の章を書いて", transcript_path=path))
+
+    def test_the_reader_that_went_further_wins(self):
+        with mock.patch.object(agent, "STATE", Path(tempfile.mkdtemp())):
+            self.addCleanup(shutil.rmtree, agent.STATE)
+            a, b = agent.Session("x"), agent.Session("x")
+            a.data.update(read_to=200, last=["a"])
+            b.data.update(read_to=400, last=["a", "b"])
+            b.save()
+            a.save()
+            d = agent.Session("x").data
+            self.assertEqual((d["read_to"], d["last"]), (400, ["a", "b"]))
+
+    def test_record_of_the_old_version_survives_compaction(self):
+        self.text("修論の考察の章を書いて")
+        p = max((self.home / ".cache/agent-skills/state").glob("*.json"), key=lambda p: p.stat().st_mtime)
+        p.write_text(json.dumps({"given": ["academic-writing"], "listed": ["academic-writing"]}))
+        self.assertIn('<skill name="academic-writing"', self.text("", event="compact", source="compact"))
+
+    def test_opened_body_is_not_given_again_and_lost_ones_are_told(self):
+        path = self.log(self.claude_call("mcp__agent-skills__skill_read", name="academic-writing"), name="opened.jsonl")
+        out = self.text("修論の考察の章を書いて", transcript_path=path)
+        self.assertIn("academic-writing", out)
+        self.assertNotIn("<skill name", out)
+        self.log(self.claude_call("Skill", skill="japanese-writing"), name="opened.jsonl")
+        self.text("", event="compact", source="compact", transcript_path=path)
+        hint = self.text("会議の議事録まとめて", transcript_path=path)
+        self.assertIn("入っているskill：academic-writing。ほかに使っていた物：japanese-writing。", hint)
+        again = self.text("続きお願い", transcript_path=path)
+        self.assertIn("ほかに使っていた物：japanese-writing。本文は文脈に無い", again)
+
+    def test_what_counts_as_reading(self):
+        for call, want in (
+                ({"name": "Write", "input": {"file_path": "/s/a/SKILL.md", "content": "x"}}, []),
+                ({"name": "Edit", "input": {"file_path": "/s/a/SKILL.md", "old_string": "cat"}}, []),
+                ({"name": "Write", "input": {"file_path": "/x.py", "content": "skill_read({name: 'a'})"}}, []),
+                ({"name": "Bash", "input": {"command": "cat x | tee /s/a/SKILL.md"}}, []),
+                ({"name": "mcp__agent-skills__skill_read", "input": {"file": "references/x.md", "name": "a"}}, [("a", False)]),
+                ({"name": "exec", "input": 'await tools.mcp__agent_skills__skill_read({file:"r/x.md", name:"a"})'}, [("a", False)]),
+                ({"name": "read_file", "args": {"Path": '"/s/a/SKILL.md"'}}, [("a", True)]),
+                ({"name": "Read", "input": {"file_path": "C:\\s\\a\\SKILL.md"}}, [("a", True)]),
+                ({"name": "Bash", "input": {"command": "ls /s/a/SKILL.md"}}, []),
+                ({"name": "Bash", "input": {"command": "cat > /s/a/SKILL.md"}}, []),
+                ({"name": "Bash", "input": {"command": "head -10 /s/a/SKILL.md"}}, [("a", False)]),
+                ({"name": "Read", "input": {"file_path": "/s/a/SKILL.md"}}, [("a", True)]),
+                ({"name": "Read", "input": {"file_path": "/s/a/SKILL.md", "limit": 5}}, [("a", False)]),
+                ({"name": "mcp__agent-skills__skill_read", "input": {"name": "a", "file": "references/x.md"}}, [("a", False)]),
+                ({"name": "skill_read", "arguments": '{"name":"a"}'}, [("a", True)]),
+                ({"name": "call_mcp_tool", "args": {"Arguments": '{"name":"a"}', "ToolName": '"skill_read"'}}, [("a", True)]),
+                ("odd", [])):
+            with self.subTest(str(call)):
+                self.assertEqual(agent.skills_read_by(call), want)
+
+    def test_off_switch(self):
+        with mock.patch.dict(os.environ, AGENT_SKILLS_HOOK="off"):
+            self.assertEqual(self.hook("適切なスキル使って"), {})
+
+    def test_slow_text(self):
+        """別のプロセスで動かし、終わらなければ打ち切る。"""
+        code = (f"import sys; sys.path.insert(0, {str(self.tools)!r}); import agent_skills as a\n"
+                "for t in ('作って' + 'ね' * 3900 + '残', '作りたい' + 'んだけど' * 900 + '残', '続けて' + 'ください' * 900 + '残', '作っといて' + 'ね' * 3900, '続き' * 2000, '資料' * 2000,\n"
+                "          '化' * 4000, 'あ' * 4000, 'どう' * 2000, 'スキル' * 1300, 'a ' * 2000, '資料お願い' + 'です' * 1900 + '残', 'please ' * 570, 'いただけ' * 1000, '作って' * 1300,\n"
+                "          '作って' + 'いただけねね' * 400 + '残', '作って' + 'んです' * 900 + '残', '作って' + 'くれます' * 900 + '残', '作りたい' + 'んです' * 900 + '残', '資料お願い' + 'なん' * 900 + '残'):\n"
+                "    a.CONTINUE.search(t), a.ASKS_SKILL.search(t), a.REFUSES_SKILL.search(t), a.work_like(t)")
+        subprocess.run([sys.executable, "-c", code], check=True, timeout=10)
+
+
 class StopTest(Installed):
     ANSWER = "参考サイトの余白に合わせ、見出しは64px、色は#0a2540にします。"
 
@@ -293,6 +560,10 @@ class McpTest(Installed):
         self.assertIn("用途別", self.call("skill_read", name="site-app-design-workflow", file="references/resource-catalog.md")["content"][0]["text"])
         for bad in (dict(name="site-app-design-workflow", file="../../../.claude/settings.json"), dict(name="../skills"), {}):
             self.assertTrue(self.call("skill_read", **bad)["isError"])
+        for request in ("適切なスキル使って", "会議の議事録をまとめる"):
+            out = self.call("skill_search", request=request)["content"][0]["text"]
+            self.assertTrue(out.startswith("語の一致で選べるskillは無い"), "文字の重なりだけで、関係ない物を薦めない")
+            self.assertIn("【デザイン】", out)
         self.assertIn("公開されていないアドレス", self.call("design_reference_fetch", url="http://127.0.0.1/")["content"][0]["text"])
 
 
@@ -407,6 +678,17 @@ for line in sys.stdin:
         for args in ([], ["--remove"]):
             self.assertIn("別の人", self.cli("connect", *args, path=self.path, code=3))
             self.assertEqual(other.read_text(), '{"other": true}')
+
+    def test_old_codex_hooks_get_the_limit(self):
+        """前の版でつないだ端末も、要約のあとの本文が切れないようにする。利用者が変えた値は残す。"""
+        c = connect.Connection(mock.Mock(**{"state_dir.return_value": Path("/nowhere")}), {}, mock.Mock(remove=False))
+        old = {"type": "command", "command": c.command("codex", "compact"), "timeout": 3}
+        data = {"hooks": {"SessionStart": [{"matcher": "compact|clear", "hooks": [old]}]}}
+        c.merge_hooks("codex")(data)
+        self.assertEqual(data["hooks"]["SessionStart"][0]["hooks"], [dict(old, additionalContextLimit=10000)])
+        data["hooks"]["SessionStart"][0]["hooks"][0]["additionalContextLimit"] = 5
+        c.merge_hooks("codex")(data)
+        self.assertEqual(data["hooks"]["SessionStart"][0]["hooks"][0]["additionalContextLimit"], 5)
 
     def test_python_path_with_a_space(self):
         c = connect.Connection(mock.Mock(**{"state_dir.return_value": Path("/nowhere")}), {}, mock.Mock(remove=False))

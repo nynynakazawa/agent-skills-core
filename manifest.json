@@ -382,7 +382,7 @@
         "references/composition-principles.md": "writing/shared/composition-principles.md"
       },
       "triggers": [
-        "(?:記事|ブログ|エッセイ|note|コラム|本の章|読み物).{0,25}(?:書|下書き|直|構成|仕上げ)",
+        "(?:記事|ブログ|エッセイ|(?<![a-z-])note|コラム|本の章|読み物).{0,25}(?:書|下書き|直|構成|仕上げ)",
         "(?:write|draft|edit).{0,30}(?:article|blog|essay)"
       ],
       "triggers_not": [

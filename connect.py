@@ -143,10 +143,11 @@ class Connection:
 
     def merge_hooks(self, agent):
         """Claude CodeとCodexの、出来事 → 組 → 処理 の形に合わせる。"""
+        wide = {"additionalContextLimit": 10000} if agent == "codex" else {}  # 既定の2500トークンでは、本文が途中で切れる
         want = {} if self.args.remove else {
-            "UserPromptSubmit": {"hooks": [self.handler(agent, "prompt", 25, **({"additionalContextLimit": 10000} if agent == "codex" else {}))]},
+            "UserPromptSubmit": {"hooks": [self.handler(agent, "prompt", 25, **wide)]},
             "Stop": {"hooks": [self.handler(agent, "stop", 10)]},
-            "SessionStart": {"matcher": "compact|clear", "hooks": [self.handler(agent, "compact", 10)]}}
+            "SessionStart": {"matcher": "compact|clear", "hooks": [self.handler(agent, "compact", 10, **wide)]}}
 
         def change(data):
             hooks = data.setdefault("hooks", {})
@@ -161,7 +162,8 @@ class Connection:
                         if not self.my_hook(h):
                             left.append(h)
                         elif event in want and not placed:  # 位置も、利用者が変えた秒数なども残す。Codexは位置と中身で信頼を覚える
-                            left.append(dict(h, command=want[event]["hooks"][0]["command"]))
+                            mine = want[event]["hooks"][0]
+                            left.append({**mine, **h, "command": mine["command"]})
                             placed = True
                     if left:
                         new.append(dict(g, hooks=left))
@@ -178,12 +180,11 @@ class Connection:
     # ---- 道具の本体
 
     def index(self):
-        inst, names = self.install, self.manifest["_installed"]
+        names = self.manifest["_installed"]
         skills = []
         for s in self.manifest["skills"]:
             if s["name"] in names:
-                text = inst.render(s, "default", self.manifest)["SKILL.md"][0].decode("utf-8")
-                skills.append(dict(name=s["name"], when=s["when"], description=inst.frontmatter(text).get("description", "").strip("\"'")[:600],
+                skills.append(dict(name=s["name"], when=s["when"], group=self.manifest["categories"].get(s["category"].split("/")[0], ""),
                                    triggers=s.get("triggers", []), triggers_not=s.get("triggers_not", [])))
         routes = [dict(task=r["task"], skills=[n for n in r["skills"] if n in names], note=r.get("note", ""))
                   for r in self.manifest["routes"] if r["skills"][0] in names]
